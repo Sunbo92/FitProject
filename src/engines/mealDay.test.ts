@@ -17,7 +17,7 @@ describe('journée de repas', () => {
   it('un point par habitude et par repas noté, sans compter deux fois le dîner', () => {
     expect(mealPoints([{ habits: ['eau', 'legumes'], dinnerDone: true }, { habits: [], dinnerDone: false }])).toBe(3)
     const log = { source: 'assiette' as const, label: '', calories: 500, protein: 30, vegetables: true }
-    expect(mealPoints([{ habits: [], dinnerDone: true, meals: { diner: log, dejeuner: log } }])).toBe(2)
+    expect(mealPoints([{ habits: [], dinnerDone: true, meals: { diner: log, dejeuner: log, 'petit-dejeuner': log, collation: log } }])).toBe(2)
   })
 })
 

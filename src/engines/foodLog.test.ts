@@ -52,19 +52,28 @@ describe('repas noté', () => {
 describe('bilan nutrition de la semaine', () => {
   it('sans rien de noté, ne juge pas', () => {
     const week = weekNutrition([], NEEDS, MONDAY, SUNDAY)
-    expect(week).toMatchObject({ started: false, logged: 0, expected: 18 })
+    expect(week).toMatchObject({ started: false, logged: 0, expected: 12 })
     expect(week.typical).toBeUndefined()
   })
 
   it('un repas oublié est signalé, jamais compté comme zéro', () => {
     const { dejeuner, ...noLunch } = full
-    const week = weekNutrition([day(0, full), day(1, noLunch), day(2, { dejeuner })], NEEDS, MONDAY, SUNDAY)
-    expect(week).toMatchObject({ logged: 6, expected: 18 })
+    const breakfast = { 'petit-dejeuner': full['petit-dejeuner'] }
+    const week = weekNutrition([day(0, full), day(1, noLunch), day(2, { ...breakfast, dejeuner })], NEEDS, MONDAY, SUNDAY)
+    expect(week).toMatchObject({ logged: 4, expected: 12 })
     expect(week.typical).toEqual({ calories: 1900, protein: 130, caloriesVerdict: 'cible', proteinReached: true })
     expect(week.highlight).toContain('Belle semaine')
   })
 
-  it('attend deux repas de chaque avant de donner une journée type', () => {
+  it('le petit-déjeuner est facultatif : ni oubli, ni blocage, ni repas supposé', () => {
+    const { dejeuner, diner } = full
+    const without = weekNutrition([day(0, { dejeuner, diner }), day(1, { dejeuner, diner })], NEEDS, MONDAY, addDays(MONDAY, 2))
+    expect(without).toMatchObject({ logged: 4, expected: 4, breakfasts: 0, typical: { calories: 1500, protein: 100 } })
+    const sometimes = weekNutrition([day(0, full), day(1, { dejeuner, diner })], NEEDS, MONDAY, addDays(MONDAY, 2))
+    expect(sometimes).toMatchObject({ logged: 4, expected: 4, breakfasts: 1, typical: { calories: 1700 } })
+  })
+
+  it('attend deux déjeuners et deux dîners avant de donner une journée type', () => {
     const week = weekNutrition([day(0, full), day(1, { dejeuner: full.dejeuner })], NEEDS, MONDAY, SUNDAY)
     expect(week.typical).toBeUndefined()
     expect(week.highlight).toContain('Encore quelques repas')
@@ -77,8 +86,8 @@ describe('bilan nutrition de la semaine', () => {
 
   it('la journée en cours et les autres semaines ne créent pas de repas manquant', () => {
     const days = [day(-1, full), day(0, full), day(1, { dejeuner: full.dejeuner }), day(7, full)]
-    expect(weekNutrition(days, NEEDS, MONDAY, addDays(MONDAY, 1))).toMatchObject({ logged: 4, expected: 4 })
-    expect(weekNutrition(days, NEEDS, MONDAY, addDays(MONDAY, 10))).toMatchObject({ logged: 4, expected: 21 })
+    expect(weekNutrition(days, NEEDS, MONDAY, addDays(MONDAY, 1))).toMatchObject({ logged: 3, expected: 3 })
+    expect(weekNutrition(days, NEEDS, MONDAY, addDays(MONDAY, 10))).toMatchObject({ logged: 3, expected: 14 })
   })
 
   it.each([

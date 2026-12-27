@@ -15,6 +15,6 @@
 - Les chronos se calculent depuis l'heure de départ (iOS met la page en veille).
 - iOS garde l'app ouverte plusieurs jours : le jour courant se suit dans `App` (`useToday`) ; un `useLiveQuery` qui dépend de la date la met dans ses dépendances.
 - Le poids actuel vient de `latestWeight` (`src/db/tracking.ts`), jamais directement de `profile.weightKg`.
-- Tout fonctionne hors ligne : pas de ressource distante. Seule exception, `src/claude` : l'analyse d'une photo de repas, à la demande, avec la clé d'API de l'utilisateur. Cette clé reste dans le `localStorage` du téléphone : jamais dans Dexie, la sauvegarde, le dépôt ou un message d'erreur. La photo n'est pas gardée.
-- Repas notés (`mealDays.meals`, `src/engines/foodLog.ts`) : ordres de grandeur ; un repas non noté est signalé, jamais compté comme zéro.
+- Tout fonctionne hors ligne : pas de ressource distante. Seule exception, `src/claude` : l'analyse d'une photo de repas, à la demande, avec la clé d'API de l'utilisateur. Cette clé reste dans le `localStorage` du téléphone : jamais dans Dexie, la sauvegarde, le dépôt ou un message d'erreur. Une photo pas encore analysée est gardée 30 jours au plus dans une base à part (`src/db/photos.ts`), hors de la sauvegarde ; elle est effacée une fois analysée.
+- Repas notés (`mealDays.meals`, `src/engines/foodLog.ts`) : ordres de grandeur ; un déjeuner ou un dîner non noté est signalé, jamais compté comme zéro. Le petit-déjeuner et la collation sont facultatifs : leur absence n'est ni un oubli ni une pénalité.
 - Avant de livrer : `npm test && npm run build && npm run e2e`.

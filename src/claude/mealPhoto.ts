@@ -10,17 +10,24 @@ const TIMEOUT_MS = 60_000
 
 export type Outcome = { log: MealLog } | { failure: PhotoFailure }
 
-/** Réduit la photo et la réécrit en JPEG : ni la position ni les autres informations du fichier ne partent. */
-export async function shrinkPhoto(url: string): Promise<string> {
+const JPEG_PREFIX = 'data:image/jpeg;base64,'
+
+/** Réduit la photo et la réécrit en JPEG (« data URL ») : ni la position ni les autres informations du fichier n'y restent. */
+export async function shrinkPhoto(file: File): Promise<string> {
   const image = new Image()
-  image.src = url
-  await image.decode()
+  const url = URL.createObjectURL(file)
+  try {
+    image.src = url
+    await image.decode()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
   const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(image.naturalWidth * scale)
   canvas.height = Math.round(image.naturalHeight * scale)
   canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.8).split(',')[1]
+  return canvas.toDataURL('image/jpeg', 0.8)
 }
 
 /** Chargée à la demande : la bibliothèque ne pèse pas sur l'ouverture de l'app. */
@@ -46,7 +53,7 @@ export async function analysePhoto(apiKey: string, photo: string, slot: string, 
           {
             role: 'user',
             content: [
-              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: photo } },
+              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: photo.slice(JPEG_PREFIX.length) } },
               { type: 'text', text: estimatePrompt(slot, note) },
             ],
           },
