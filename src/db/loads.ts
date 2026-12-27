@@ -14,7 +14,14 @@ export async function saveLoad(db: AppDatabase, id: string, values: Partial<Omit
 
 /** Fixe la charge de départ : la progression repart de là. */
 export function setStartingLoad(db: AppDatabase, id: string, found: Pick<Load, 'weightKg' | 'maxKg'>, date: string, at: number): Promise<void> {
-  return saveLoad(db, id, { ...found, date, at, trials: undefined })
+  return saveLoad(db, id, { ...found, date, at, trials: undefined, guessKg: undefined })
+}
+
+/** Garde des estimations faites à la maison ; elles restent à vérifier à la salle. */
+export async function saveGuesses(db: AppDatabase, guesses: { id: string; guessKg: number }[]): Promise<void> {
+  await db.transaction('rw', db.loads, async () => {
+    for (const { id, guessKg } of guesses) await saveLoad(db, id, { guessKg, trials: undefined })
+  })
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { Exercise } from './exercises'
+import type { Profile } from './profile'
 import type { Program } from './program'
 import { isAssisted, performances, usesWeight, weightStep, type Feeling, type Workout } from './workout'
 
@@ -36,6 +37,8 @@ export interface Load {
   settings?: string
   /** Séries d'essai déjà faites, tant que la charge n'est pas retenue. */
   trials?: Trial[]
+  /** Estimation faite hors de la salle : le premier essai part de là. L'exercice reste « à trouver ». */
+  guessKg?: number
   /** Charge de départ ; sur une machine d'assistance, l'aide. */
   weightKg?: number
   /** Maximum estimé, en kg réellement soulevés. Repère seulement, jamais une consigne. */
@@ -71,16 +74,24 @@ export function easier(exercise: Exercise, weightKg: number, step: number): numb
   return delta > weightKg / 4 && !isAssisted(exercise.id) ? weightKg : lighterBy(exercise, weightKg, delta)
 }
 
+/** Charge possible juste plus facile que celle donnée. */
+const onNotch = (exercise: Exercise, weightKg: number, step: number) =>
+  isAssisted(exercise.id)
+    ? tidy(Math.ceil(weightKg / step - 1e-9) * step)
+    : tidy(Math.max(exercise.equipment === 'barre' ? EMPTY_BAR_KG : step, Math.floor(weightKg / step + 1e-9) * step))
+
+/** Part du poids du corps soulevée au premier essai. */
+function startingShare(exercise: Exercise): number {
+  if (isAssisted(exercise.id)) return 0.6
+  if (exercise.equipment === 'halteres') return exercise.compound ? 0.06 : 0.03
+  if (exercise.id === 'presse-cuisses') return 0.4
+  return exercise.compound ? 0.2 : exercise.group === 'jambes' ? 0.15 : 0.08
+}
+
 /** Première charge d'essai, volontairement très légère. */
 export function startingLoad(exercise: Exercise, bodyWeightKg = DEFAULT_BODY_KG, step = weightStep(exercise)): number {
   if (exercise.equipment === 'barre') return EMPTY_BAR_KG
-  const legs = exercise.group === 'jambes'
-  const share = isAssisted(exercise.id)
-    ? 0.6
-    : exercise.equipment === 'halteres'
-      ? exercise.compound ? 0.06 : 0.03
-      : exercise.id === 'presse-cuisses' ? 0.4 : exercise.compound ? 0.2 : legs ? 0.15 : 0.08
-  return tidy(Math.max(1, Math.round((bodyWeightKg * share) / step)) * step)
+  return tidy(Math.max(1, Math.round((bodyWeightKg * startingShare(exercise)) / step)) * step)
 }
 
 /** Formule d'Epley. */
@@ -90,18 +101,55 @@ const estimateMax = (weightKg: number, reps: number) => weightKg * (1 + Math.min
 const lifted = (exercise: Exercise, weightKg: number, bodyWeightKg: number) =>
   isAssisted(exercise.id) ? Math.max(0, bodyWeightKg - weightKg) : weightKg
 
+/** Habitudes déclarées pour estimer ses charges hors de la salle. */
+export const EXPERIENCES = { jamais: 'Jamais ou presque', avant: 'Un peu, avant', regulier: 'Oui, ces derniers mois' } as const
+export const CARRYING = { dur: 'C’est dur', moyen: 'Ça va', facile: 'Facile' } as const
+export interface Habits {
+  experience: keyof typeof EXPERIENCES
+  /** Ressenti en portant deux gros sacs de courses. */
+  carrying: keyof typeof CARRYING
+}
+
+const EXPERIENCE_FACTOR: Record<Habits['experience'], number> = { jamais: 1, avant: 1.2, regulier: 1.4 }
+const CARRYING_FACTOR: Record<Habits['carrying'], number> = { dur: 0.85, moyen: 1, facile: 1.1 }
+/** Au-delà de cet indice de masse corporelle, le poids en plus n'est pas de la force. */
+const REFERENCE_BMI = 25
+
+/** Estimation volontairement basse, faite sans machine et à vérifier par une série d'essai. */
+export function estimateLoad(
+  exercise: Exercise,
+  body: Pick<Profile, 'sex' | 'birthYear' | 'heightCm' | 'weightKg'>,
+  { experience, carrying }: Habits,
+  step: number,
+  year: number,
+): number {
+  const upper = exercise.group !== 'jambes'
+  const strength =
+    EXPERIENCE_FACTOR[experience] * CARRYING_FACTOR[carrying] * (body.sex === 'femme' && upper ? 0.8 : 1) * (year - body.birthYear >= 60 ? 0.85 : 1)
+  if (isAssisted(exercise.id)) return onNotch(exercise, body.weightKg * Math.min(0.75, 0.6 - (strength - 1) / 4), step)
+  const reference = Math.min(body.weightKg, REFERENCE_BMI * (body.heightCm / 100) ** 2)
+  return onNotch(exercise, reference * startingShare(exercise) * strength, step)
+}
+
 export type TrialResult = { next: number } | { found: FoundLoad }
 
-/** Suite du calibrage après les séries d'essai déjà faites. */
-export function nextTrial(exercise: Exercise, trials: Trial[], step: number, bodyWeightKg = DEFAULT_BODY_KG): TrialResult {
+/** Suite du calibrage après les séries d'essai déjà faites ; `guessKg` est l'estimation à vérifier. */
+export function nextTrial(exercise: Exercise, trials: Trial[], step: number, bodyWeightKg = DEFAULT_BODY_KG, guessKg?: number): TrialResult {
   const last = trials.at(-1)
-  if (!last) return { next: startingLoad(exercise, bodyWeightKg, step) }
+  if (!last) return { next: guessKg === undefined ? startingLoad(exercise, bodyWeightKg, step) : onNotch(exercise, guessKg, step) }
   const found = (weightKg: number): TrialResult => ({
     found: {
       weightKg,
       maxKg: Math.round(lifted(exercise, last.weightKg, bodyWeightKg) * (1 + (TRIAL_REPS + RESERVE[last.feeling]) / 30)),
     },
   })
+  if (last.feeling === 'dur' && trials.length === 1 && guessKg !== undefined) {
+    // Estimation trop haute : on redescend franchement et on revérifie.
+    const next = lighterBy(exercise, last.weightKg, notches(last.weightKg, TRIAL_JUMP, step))
+    if (next !== last.weightKg) return { next }
+  }
+  // Après une série trop dure, on ne remonte pas : la charge plus légère convient.
+  if (last.feeling === 'facile' && trials.at(-2)?.feeling === 'dur') return found(last.weightKg)
   if (last.feeling === 'dur') return found(lighterBy(exercise, last.weightKg, step))
   if (last.feeling === 'correct' || trials.length >= MAX_TRIALS) return found(last.weightKg)
   const next = harder(exercise, last.weightKg, notches(last.weightKg, TRIAL_JUMP, step))

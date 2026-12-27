@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
-import { easier, loadFromKnown, nextTrial, startingLoad, type Trial } from './loads'
+import { easier, estimateLoad, loadFromKnown, nextTrial, startingLoad, type Trial } from './loads'
 
 const exercise = (id: string) => EXERCISE_BY_ID.get(id)!
 const press = exercise('chest-press')
@@ -35,6 +35,36 @@ describe('séries d’essai', () => {
     expect(nextTrial(pull, trials([40, 'facile']), 5, 80)).toEqual({ next: 30 })
     expect(nextTrial(pull, trials([40, 'dur']), 5, 80)).toEqual({ found: { weightKg: 45, maxKg: 53 } })
     expect(nextTrial(pull, trials([0, 'facile']), 5, 80)).toMatchObject({ found: { weightKg: 0 } })
+  })
+})
+
+describe('estimation à la maison', () => {
+  const body = { sex: 'homme' as const, birthYear: 1980, heightCm: 170, weightKg: 70 }
+  const beginner = { experience: 'jamais', carrying: 'moyen' } as const
+  const strong = { experience: 'regulier', carrying: 'facile' } as const
+  const legs = exercise('presse-cuisses')
+  const guess = (item = legs, who = {}, habits: Parameters<typeof estimateLoad>[2] = beginner, step = 5) =>
+    estimateLoad(item, { ...body, ...who }, habits, step, 2020)
+
+  it('reste prudente et tombe sur un cran', () => {
+    expect(guess()).toBe(25)
+    expect(guess(legs, {}, strong)).toBe(40)
+    expect(guess(press)).toBe(10)
+    expect(guess(press, { sex: 'femme', weightKg: 40 }, { experience: 'jamais', carrying: 'dur' })).toBe(5)
+    // Le poids en trop ne compte pas comme de la force.
+    expect(guess(legs, { weightKg: 150 })).toBe(guess(legs, { weightKg: 73 }))
+    // Assistance : plus de force, moins d'aide ; arrondi vers plus d'aide.
+    expect(guess(pull)).toBe(45)
+    expect(guess(pull, {}, strong)).toBe(35)
+    expect(guess(exercise('squat-barre'), { weightKg: 40 })).toBe(20)
+  })
+
+  it('sert de premier essai, puis se corrige si elle est trop haute', () => {
+    expect(nextTrial(press, [], 5, 70, 27.5)).toEqual({ next: 25 })
+    expect(nextTrial(press, trials([40, 'dur']), 5, 70, 40)).toEqual({ next: 30 })
+    expect(nextTrial(press, trials([40, 'dur'], [30, 'facile']), 5, 70, 40)).toMatchObject({ found: { weightKg: 30 } })
+    expect(nextTrial(press, trials([40, 'dur'], [30, 'dur']), 5, 70, 40)).toMatchObject({ found: { weightKg: 25 } })
+    expect(nextTrial(press, trials([5, 'dur']), 5, 70, 5)).toMatchObject({ found: { weightKg: 5 } })
   })
 })
 
