@@ -2,14 +2,18 @@ import { useState } from 'react'
 import type { PlannedSession } from '../db/db'
 import type { CurrentPlan } from '../db/program'
 import { formatDate, toIsoDate, WEEKDAYS } from '../engines/dates'
-import type { SessionTemplate } from '../engines/program'
+import { describeSession, type SessionTemplate } from '../engines/program'
 import { addMonths, monthGrid } from '../engines/schedule'
 import { Card } from './Screen'
 
 type State = 'planned' | 'done' | 'missed'
 const LABELS: Record<State, string> = { planned: 'prévue', done: 'faite', missed: 'manquée' }
 
-export function MonthCalendar({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionTemplate) => void }) {
+export function MonthCalendar({ plan, onOpen, onCalibrate }: {
+  plan: CurrentPlan
+  onOpen: (template: SessionTemplate) => void
+  onCalibrate: (sessionId: number) => void
+}) {
   const today = toIsoDate(new Date())
   const [month, setMonth] = useState(today.slice(0, 7))
   const [selected, setSelected] = useState<string | null>(null)
@@ -46,8 +50,8 @@ export function MonthCalendar({ plan, onOpen }: { plan: CurrentPlan; onOpen: (te
             <button
               key={date}
               type="button"
-              className={[state, date === today && 'today'].filter(Boolean).join(' ')}
-              aria-label={`${formatDate(date)}${state ? `, séance ${LABELS[state]}` : ''}`}
+              className={[state, session?.calibration && 'calibration', date === today && 'today'].filter(Boolean).join(' ')}
+              aria-label={`${formatDate(date)}${state ? `, ${session.calibration ? 'séance de calibrage' : 'séance'} ${LABELS[state]}` : ''}`}
               aria-pressed={selected === date}
               onClick={() => setSelected(date)}
             >
@@ -59,19 +63,22 @@ export function MonthCalendar({ plan, onOpen }: { plan: CurrentPlan; onOpen: (te
       {selected &&
         on(selected).map((session) => {
           // Les séances d'un ancien programme s'affichent sans détail à ouvrir.
-          const template = plan.program.id === session.programId
-            ? plan.program.templates.find((item) => item.key === session.templateKey)
-            : undefined
+          const own = plan.program.id === session.programId
+          const { name, template } = describeSession(plan.program, session)
+          const open =
+            own && session.calibration
+              ? session.status === 'planned' ? () => onCalibrate(session.id) : undefined
+              : own && template ? () => onOpen(template) : undefined
           const text = (
             <>
               <span className="date">{formatDate(selected)}</span>
               <small>
-                {template?.name ?? 'Séance'} · {LABELS[stateOf(session)]}
+                {own || session.calibration ? name : 'Séance'} · {LABELS[stateOf(session)]}
               </small>
             </>
           )
-          return template ? (
-            <button key={session.id} type="button" className="row" onClick={() => onOpen(template)}>
+          return open ? (
+            <button key={session.id} type="button" className="row" onClick={open}>
               {text}
             </button>
           ) : (
@@ -81,6 +88,7 @@ export function MonthCalendar({ plan, onOpen }: { plan: CurrentPlan; onOpen: (te
       {selected && on(selected).length === 0 && <p>Repos ce jour-là.</p>}
       <ul className="legend" aria-label="Légende">
         <li className="planned">Prévue</li>
+        {plan.all.some((session) => session.calibration) && <li className="calibration">Calibrage</li>}
         <li className="done">Faite</li>
         <li className="missed">À rattraper</li>
       </ul>

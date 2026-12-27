@@ -5,7 +5,7 @@ import type { CurrentPlan } from '../db/program'
 import { coachMessage, reportDue, weekReport } from '../engines/coach'
 import { addDays, formatDate } from '../engines/dates'
 import { ACHIEVEMENTS } from '../engines/game'
-import { isBossSession, isDeloadWeek } from '../engines/program'
+import { describeSession, isBossSession, isDeloadWeek } from '../engines/program'
 import { QUEST_XP, questTitle } from '../engines/quests'
 import { formatNumber, weekStart } from '../engines/tracking'
 import { CoachParrot } from './Crew'
@@ -44,7 +44,6 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
   // La même séance que celle proposée sur Aujourd'hui.
   const pending = [...plan.missed, ...plan.upcoming]
   const [next] = pending
-  const template = next && plan.program.templates.find((t) => t.key === next.templateKey)
   const message = coachMessage({
     today: data.today,
     game,
@@ -52,8 +51,14 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
     tone: plan.profile.tone,
     measures: data.measures,
     library: data.library,
-    ...(template && {
-      next: { date: next.date, name: template.name, deload: isDeloadWeek(next.week), boss: isBossSession(next, pending) },
+    ...(next && {
+      next: {
+        date: next.date,
+        name: describeSession(plan.program, next).name,
+        deload: !next.calibration && isDeloadWeek(next.week),
+        boss: !next.calibration && isBossSession(next, pending),
+        calibration: !!next.calibration,
+      },
     }),
   })
   return (

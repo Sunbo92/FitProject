@@ -17,8 +17,11 @@ async function createProgram(page: Page) {
 }
 
 test('la séance de calibrage : essais, saisie directe, interruption, résultat, puis correction', async ({ page }) => {
+  // Un lundi, jour de séance.
+  await page.clock.setFixedTime(new Date('2027-01-04T10:00:00'))
   await createProgram(page)
 
+  await expect(page.getByText('Ta séance du jour')).toBeVisible()
   await button(page, 'Commencer le calibrage').click()
   await button(page, 'C’est parti').click()
   const title = page.getByRole('heading', { level: 1 })
@@ -64,6 +67,8 @@ test('la séance de calibrage : essais, saisie directe, interruption, résultat,
 
   await expect(button(page, /calibrage/)).toHaveCount(0)
   await expect(page.getByText(/120 \/ \d+ XP/).first()).toBeVisible()
+  await expect(page.getByText('1 / 3 fait')).toBeVisible()
+  await expect(page.getByText('Mercredi 6 janvier')).toBeVisible()
   await button(page, 'Voir la séance').click()
   await expect(page.getByText('Objectif : 30 kg').first()).toBeVisible()
   await button(page, 'Retour').click()
@@ -114,4 +119,54 @@ test('mes charges : estimation à la maison, puis vérification à la salle', as
   await page.getByRole('textbox', { name: 'Charge (kg)' }).fill('20')
   await button(page, 'Garder cette charge').click()
   await expect(page.getByText('Est-ce le bon poids ?')).toBeVisible()
+})
+
+test('un programme déjà en place reçoit ses séances de calibrage, datées dans le calendrier', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-04T10:00:00'))
+  await createProgram(page)
+  // L'état d'avant : aucune séance de calibrage, des réponses et un programme.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('fitcoach')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const tx = db.transaction(['programs', 'plannedSessions', 'profile'], 'readwrite')
+    const each = (name: string, change: (row: IDBCursorWithValue) => void) => {
+      tx.objectStore(name).openCursor().onsuccess = (event) => {
+        const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result
+        if (!cursor) return
+        change(cursor)
+        cursor.continue()
+      }
+    }
+    each('programs', (row) => {
+      const { calibrated: _, ...old } = row.value
+      row.update(old)
+    })
+    each('plannedSessions', (row) => void (row.value.calibration && row.delete()))
+    each('profile', (row) => void row.update({ ...row.value, sessionMinutes: 30 }))
+    await new Promise((resolve) => (tx.oncomplete = resolve))
+    db.close()
+  })
+  await page.clock.setFixedTime(new Date('2027-01-05T10:00:00'))
+  await page.reload()
+  await expect(page.getByText('Calibrage 1 sur 2')).toBeVisible()
+  await expect(page.getByText('Mercredi 6 janvier')).toBeVisible()
+
+  await button(page, 'Programme').click()
+  await expect(button(page, /Calibrage 1 sur 2 · 5 exercices/)).toBeVisible()
+  await expect(button(page, /Calibrage 2 sur 2 · 5 exercices/)).toBeVisible()
+  await button(page, 'Mercredi 6 janvier, séance de calibrage prévue').click()
+  await button(page, /Calibrage 1 sur 2 · prévue/).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Séance de calibrage 1 sur 2' })).toBeVisible()
+  await button(page, 'C’est parti').click()
+  await button(page, 'Trouver ma charge').click()
+  await button(page, 'Correct').click()
+  await button(page, 'Exercice suivant').click()
+  await button(page, 'Liste').click()
+  await button(page, 'Finir là').click()
+  await expect(page.getByText('Ce qui manque passe à ta prochaine séance de calibrage.')).toBeVisible()
+  await button(page, 'Terminer').click()
+  await expect(page.getByText('Calibrage 2 sur 2')).toBeVisible()
+  await expect(page.getByText('9 exercices')).toBeVisible()
 })

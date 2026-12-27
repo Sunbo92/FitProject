@@ -11,12 +11,15 @@ import { db } from '../db/db'
 import { createProgram, type CurrentPlan } from '../db/program'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { GOALS } from '../engines/profile'
-import { isDeloadWeek, type SessionTemplate } from '../engines/program'
+import { describeSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
-function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionTemplate) => void }) {
+function Plan({ plan, onOpen, onCalibrate }: {
+  plan: CurrentPlan
+  onOpen: (template: SessionTemplate) => void
+  onCalibrate: ScreenProps['onCalibrate']
+}) {
   const { profile, program, upcoming, missed } = plan
-  const templateOf = (key: string) => program.templates.find((template) => template.key === key)!
   const pending = [...missed, ...upcoming]
   const week = pending[0]?.week
   const today = toIsoDate(new Date())
@@ -39,16 +42,19 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
         </Card>
       ) : (
         <Card title={`Semaine ${week} sur ${program.weeks}${isDeloadWeek(week) ? ' · allégée' : ''}`}>
+          {pending.some((session) => session.calibration) && (
+            <p>On commence par le calibrage : trouver tes poids et apprendre tes machines. Les séances normales suivent, avec ces charges.</p>
+          )}
           {pending
             .filter((session) => session.week === week)
             .map((session) => {
-              const template = templateOf(session.templateKey)
+              const { name, exercises, minutes, template } = describeSession(program, session)
               return (
                 <div key={session.id} className="meal">
-                  <button type="button" className="row" onClick={() => onOpen(template)}>
+                  <button type="button" className={session.calibration ? 'row calibration' : 'row'} onClick={() => (template ? onOpen(template) : onCalibrate(session.id))}>
                     <span className="date">{formatDate(session.date)}</span>
                     <small>
-                      {template.name} · {template.exercises.length} exercices · {template.estimatedMinutes} min
+                      {name} · {exercises} exercice{exercises > 1 && 's'} · {minutes} min
                     </small>
                     {session.date < today && <small className="warning">À rattraper</small>}
                   </button>
@@ -61,7 +67,7 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
           <PostponeNotice {...postpone} />
         </Card>
       )}
-      <MonthCalendar plan={plan} onOpen={onOpen} />
+      <MonthCalendar plan={plan} onOpen={onOpen} onCalibrate={onCalibrate} />
       {pending.length > 0 && <CalendarExport plan={plan} />}
       <Card title="Tes séances types">
         <p>Elles s’enchaînent dans cet ordre, puis on recommence.</p>
@@ -78,7 +84,7 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
   )
 }
 
-export function Program({ onQuestionnaire, onStart }: ScreenProps) {
+export function Program({ onQuestionnaire, onStart, onCalibrate }: ScreenProps) {
   const [library, setLibrary] = useState(false)
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
   const plan = usePlan()
@@ -86,7 +92,7 @@ export function Program({ onQuestionnaire, onStart }: ScreenProps) {
   if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   return (
     <Screen title="Programme">
-      {plan && <Plan plan={plan} onOpen={setOpened} />}
+      {plan && <Plan plan={plan} onOpen={setOpened} onCalibrate={onCalibrate} />}
       {plan === null && (
         <Card title="Pas encore de programme">
           <p>Réponds à quelques questions et je prépare tes 8 premières semaines.</p>

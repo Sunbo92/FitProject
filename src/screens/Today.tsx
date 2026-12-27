@@ -19,42 +19,73 @@ import { usePlan } from '../components/usePlan'
 import { useLoads, type LoadsData } from '../components/useLoads'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { RECIPE_BY_ID } from '../data/meals'
-import { db } from '../db/db'
-import type { CurrentPlan } from '../db/program'
+import { db, type PlannedSession } from '../db/db'
+import { skipCalibration, type CurrentPlan } from '../db/program'
 import { activeSession, discardSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { RANKS } from '../engines/game'
-import { isKnown, loadedExercises, needsCalibration } from '../engines/loads'
+import { isKnown } from '../engines/loads'
 import type { Dinner } from '../engines/menu'
-import { fitSession, isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
+import { describeSession, fitSession, isBossSession, isDeloadWeek, type CalibrationPart, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
-/** Séance 0, proposée tant que la plupart des charges sont inconnues. */
-function CalibrationCard({ plan, data, onCalibrate }: { plan: CurrentPlan; data: LoadsData; onCalibrate: () => void }) {
-  const exercises = loadedExercises(plan.program, EXERCISE_BY_ID)
-  const known = exercises.filter(({ id }) => isKnown(id, data.loads, data.sessions)).length
+/** Séance de calibrage prévue au programme. */
+function CalibrationCard({ session, plan, data, onCalibrate }: {
+  session: PlannedSession & { calibration: CalibrationPart }
+  plan: CurrentPlan
+  data: LoadsData
+  onCalibrate: ScreenProps['onCalibrate']
+}) {
+  const postpone = usePostpone()
+  const today = toIsoDate(new Date())
+  const { exerciseIds } = session.calibration
+  const { name, minutes } = describeSession(plan.program, session)
+  const known = exerciseIds.filter((id) => isKnown(id, data.loads, data.sessions)).length
+  const ready = known === exerciseIds.length
   return (
-    <Card title="Pour commencer" className="mission">
-      <Mascot />
-      <p className="mission-name">Séance de calibrage</p>
+    <Card title={session.date < today ? 'Une séance à rattraper' : session.date === today ? 'Ta séance du jour' : 'Ta prochaine séance'} className="mission">
+      <p className="mission-name">{name}</p>
       <p className="facts">
-        <span>{known > 0 ? `${known} charges trouvées sur ${exercises.length}` : `${exercises.length} exercices`}</span>
-        <span>45 min environ</span>
+        {session.date !== today && <span className="date">{formatDate(session.date)}</span>}
+        <span>{known > 0 ? `${known} charges trouvées sur ${exerciseIds.length}` : `${exerciseIds.length} exercices`}</span>
+        <span>{minutes} min</span>
       </p>
-      <p>On trouve tes charges de départ, un exercice à la fois, sans forcer. Tu peux quitter quand tu veux.</p>
-      <button type="button" className="primary" onClick={onCalibrate}>
-        {known > 0 ? 'Continuer le calibrage' : 'Commencer le calibrage'}
-      </button>
+      {ready ? (
+        <>
+          <p>Tu as déjà toutes ces charges. Tu peux passer directement à ta vraie séance.</p>
+          <button type="button" className="primary" onClick={() => void skipCalibration(db)}>Passer à la vraie séance</button>
+        </>
+      ) : (
+        <>
+          <p>On apprend tes machines et on trouve tes poids, un exercice à la fois, sans forcer. Tu peux quitter quand tu veux.</p>
+          <button type="button" className="primary" onClick={() => onCalibrate(session.id)}>
+            {known > 0 ? 'Continuer le calibrage' : 'Commencer le calibrage'}
+          </button>
+        </>
+      )}
+      {session.date <= today && (
+        <button type="button" className="link" onClick={() => postpone.run(session.id)}>
+          {session.date < today ? 'Reporter' : 'Pas aujourd’hui : reporter'}
+        </button>
+      )}
+      {!ready && (
+        <ConfirmButton
+          label="Passer le calibrage"
+          confirm="Toucher encore : on cherchera tes poids pendant les séances"
+          onConfirm={() => void skipCalibration(db)}
+        />
+      )}
+      <PostponeNotice {...postpone} />
     </Card>
   )
 }
 
-function NextSession({ plan, second, onOpen, onStart }: {
+function NextSession({ plan, data, onOpen, onStart, onCalibrate }: {
   plan: CurrentPlan
-  /** Une autre carte porte l'action principale. */
-  second: boolean
+  data: LoadsData
   onOpen: (template: SessionTemplate) => void
   onStart: ScreenProps['onStart']
+  onCalibrate: ScreenProps['onCalibrate']
 }) {
   const [next] = plan.upcoming
   const [missed] = plan.missed
@@ -68,13 +99,15 @@ function NextSession({ plan, second, onOpen, onStart }: {
       </Card>
     )
   }
+  const { calibration } = current
+  if (calibration) return <CalibrationCard key={current.id} session={{ ...current, calibration }} plan={plan} data={data} onCalibrate={onCalibrate} />
   const template = plan.program.templates.find((item) => item.key === current.templateKey)!
   const boss = isBossSession(current, [...plan.missed, ...plan.upcoming])
   const isToday = current.date === toIsoDate(new Date())
   const full = plan.profile.sessionMinutes
   const short = minutes !== undefined && minutes < full ? fitSession(template, minutes, EXERCISE_BY_ID) : template
   return (
-    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'} className={second ? undefined : boss ? 'mission guarded' : 'mission'}>
+    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'} className={boss ? 'mission guarded' : 'mission'}>
       <p className="mission-name">{template.name}</p>
       <p className="facts">
         {!isToday && <span className="date">{formatDate(current.date)}</span>}
@@ -88,7 +121,7 @@ function NextSession({ plan, second, onOpen, onStart }: {
       )}
       {missed && <p>Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.</p>}
       <DurationChoice full={full} value={minutes ?? full} onChange={setMinutes} />
-      <button type="button" className={second ? 'secondary' : 'primary spaced'} onClick={() => onStart(short, false)}>
+      <button type="button" className="primary spaced" onClick={() => onStart(short, false)}>
         Commencer la séance
       </button>
       <div className="split even">
@@ -126,7 +159,6 @@ export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameSta
     () => db.sessions.where('date').equals(today).filter((s) => s.endedAt !== undefined).count(),
     [today],
   )
-  const calibrating = !!plan && !!loadsData && !active && needsCalibration(plan.program, EXERCISE_BY_ID, loadsData.loads, loadsData.sessions)
   if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   if (dinner) {
     return (
@@ -178,8 +210,7 @@ export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameSta
           <p>Bien joué. Le repos fait partie du programme.</p>
         </Card>
       )}
-      {calibrating && <CalibrationCard plan={plan} data={loadsData} onCalibrate={onCalibrate} />}
-      {plan && loadsData && !active && <NextSession plan={plan} second={calibrating} onOpen={setOpened} onStart={onStart} />}
+      {plan && loadsData && !active && <NextSession plan={plan} data={loadsData} onOpen={setOpened} onStart={onStart} onCalibrate={onCalibrate} />}
       {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
       <TonightCard onOpen={setDinner} />
       <NutritionDueCard needs={needs} today={today} />

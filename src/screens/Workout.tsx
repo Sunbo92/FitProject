@@ -25,7 +25,7 @@ import { discardSession, finishedSessions, finishSession, updateSession } from '
 import { elapsedSeconds, formatDuration } from '../engines/clock'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { EQUIPMENT, type Exercise } from '../engines/exercises'
-import { describeSets, WARMUP_MINUTES } from '../engines/program'
+import { describeSession, describeSets, WARMUP_MINUTES } from '../engines/program'
 import { sessionAfter } from '../engines/schedule'
 import { RANKS, XP, type GameData } from '../engines/game'
 import { hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
@@ -452,7 +452,7 @@ function Finish({ session, previous, loads, gameData, onBack, onClose, onBlockEn
     const plan = await loadPlan(db, session.date)
     const planned = plan && sessionAfter([...plan.missed, ...plan.upcoming], session, plan.profile.trainingDays)
     if (!planned) return undefined
-    const { name } = plan.program.templates.find((t) => t.key === planned.templateKey)!
+    const { name } = describeSession(plan.program, planned)
     return { date: planned.date, name, late: planned.date < session.date }
   }, [session.date, session.plannedSessionId])
 

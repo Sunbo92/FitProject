@@ -55,6 +55,49 @@ export interface CalendarEntry {
   week: number
 }
 
+/** Séance de calibrage : trouver les charges de ces exercices, sans séries de travail. */
+export interface CalibrationPart {
+  exerciseIds: string[]
+  /** Rang de cette séance, à partir de 1. */
+  part: number
+  parts: number
+}
+
+export const CALIBRATION_KEY = 'calibrage'
+const MAX_CALIBRATION_SESSIONS = 2
+/** Installer la machine, deux ou trois séries d'essai et leurs repos. */
+const CALIBRATION_MINUTES = 4.5
+
+export const calibrationMinutes = (exercises: number) => Math.ceil((WARMUP_MINUTES + exercises * CALIBRATION_MINUTES) / 5) * 5
+
+/**
+ * Répartit les exercices à calibrer en une ou deux séances, selon la durée choisie.
+ * S'il en reste, leur charge se trouve pendant les séances normales.
+ */
+export function calibrationParts(exerciseIds: string[], sessionMinutes: number): CalibrationPart[] {
+  const room = Math.max(1, Math.floor((sessionMinutes - WARMUP_MINUTES) / CALIBRATION_MINUTES))
+  const parts = Math.min(MAX_CALIBRATION_SESSIONS, Math.ceil(exerciseIds.length / room))
+  const size = Math.min(room, Math.ceil(exerciseIds.length / parts))
+  return Array.from({ length: parts }, (_, i) => ({ exerciseIds: exerciseIds.slice(i * size, (i + 1) * size), part: i + 1, parts }))
+}
+
+/** Nom, durée et contenu à afficher pour une séance prévue, calibrage compris. */
+export function describeSession(
+  program: Program,
+  { templateKey, calibration }: { templateKey: string; calibration?: CalibrationPart },
+): { name: string; exercises: number; minutes: number; template?: SessionTemplate } {
+  if (calibration) {
+    const { exerciseIds, part, parts } = calibration
+    return {
+      name: parts > 1 ? `Calibrage ${part} sur ${parts}` : 'Calibrage',
+      exercises: exerciseIds.length,
+      minutes: calibrationMinutes(exerciseIds.length),
+    }
+  }
+  const template = program.templates.find(({ key }) => key === templateKey)
+  return { name: template?.name ?? 'Séance', exercises: template?.exercises.length ?? 0, minutes: template?.estimatedMinutes ?? 60, template }
+}
+
 interface Slot {
   why: string
   /** Du plus guidé au plus libre. */

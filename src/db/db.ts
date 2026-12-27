@@ -4,14 +4,18 @@ import type { MealDay } from '../engines/mealDay'
 import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
 import type { QuestInfo } from '../engines/quests'
-import type { Program as GeneratedProgram } from '../engines/program'
+import type { CalibrationPart, Program as GeneratedProgram } from '../engines/program'
 import type { BodyMeasures } from '../engines/tracking'
 import type { Workout } from '../engines/workout'
 import { toDinnerMenus, type FullDayMenu } from './migrateMenus'
 
 // Données de l'utilisateur uniquement. Les exercices et recettes sont des JSON dans src/data.
 // Chaque lot complète les types ; tout changement d'index passe par une nouvelle version().
-export interface Program extends GeneratedProgram { id: number }
+export interface Program extends GeneratedProgram {
+  id: number
+  /** Les séances de calibrage ont été ajoutées, ou jugées inutiles : on n'y revient pas. */
+  calibrated?: boolean
+}
 export interface PlannedSession {
   id: number
   programId: number
@@ -20,6 +24,8 @@ export interface PlannedSession {
   week: number
   date: string
   status: 'planned' | 'done' | 'moved'
+  /** Présent pour une séance de calibrage ; `templateKey` vaut alors `CALIBRATION_KEY`. */
+  calibration?: CalibrationPart
 }
 export interface Session extends Workout { id: number }
 /** Une entrée par jour ; les champs en plus du poids ne sont pas indexés. */

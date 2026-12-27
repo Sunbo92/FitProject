@@ -12,16 +12,18 @@ import { db } from '../db/db'
 import { finishCalibration, setStartingLoad } from '../db/loads'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { isKnown, loadedExercises } from '../engines/loads'
-import { WARMUP_MINUTES } from '../engines/program'
+import { calibrationMinutes, describeSession, WARMUP_MINUTES } from '../engines/program'
 import { formatKg } from '../engines/progression'
 import { QUEST_XP } from '../engines/quests'
+import { sessionAfter } from '../engines/schedule'
 import { lastSettings } from '../engines/workout'
 
 /**
- * Séance 0 : trouver la charge de départ de chaque exercice du programme.
+ * Séance de calibrage : trouver la charge de départ des exercices prévus ce jour-là, ou de tout le
+ * programme quand aucune n'est prévue.
  * Rien n'est « en cours » : chaque charge trouvée est gardée, on quitte et on revient quand on veut.
  */
-export function Calibration({ onClose }: { onClose: () => void }) {
+export function Calibration({ sessionId, onClose }: { sessionId?: number; onClose: () => void }) {
   const plan = usePlan()
   const data = useLoads()
   const [view, setView] = useState<'list' | 'exercise' | 'end'>('list')
@@ -35,7 +37,12 @@ export function Calibration({ onClose }: { onClose: () => void }) {
   }, [view, current])
 
   if (!plan || !data) return null
-  const exercises = loadedExercises(plan.program, EXERCISE_BY_ID)
+  const pending = [...plan.missed, ...plan.upcoming]
+  const session = sessionId === undefined ? pending.find((s) => s.calibration) : pending.find((s) => s.id === sessionId)
+  const exercises = session?.calibration
+    ? session.calibration.exerciseIds.map((id) => EXERCISE_BY_ID.get(id)!)
+    : loadedExercises(plan.program, EXERCISE_BY_ID)
+  const title = session?.calibration && session.calibration.parts > 1 ? `Séance de ${describeSession(plan.program, session).name.toLowerCase()}` : 'Séance de calibrage'
   const { loads, sessions, bodyWeightKg } = data
   const known = (id: string) => isKnown(id, loads, sessions)
   const done = exercises.filter(({ id }) => known(id)).length
@@ -93,8 +100,8 @@ export function Calibration({ onClose }: { onClose: () => void }) {
 
   if (view === 'end') {
     const today = toIsoDate(new Date())
-    const [first] = plan.upcoming.filter((session) => session.date > today)
-    const template = first && plan.program.templates.find((t) => t.key === first.templateKey)
+    const following = sessionAfter(pending, { date: today, plannedSessionId: session?.id }, plan.profile.trainingDays)
+    const after = following && describeSession(plan.program, following)
     const missing = exercises.length - done
     return (
       <>
@@ -115,20 +122,26 @@ export function Calibration({ onClose }: { onClose: () => void }) {
               )
             })}
           </ul>
-          {missing > 0 && <p className="after-list">Ce qui manque se trouvera de la même façon la première fois que tu feras l’exercice.</p>}
+          {missing > 0 && (
+            <p className="after-list">
+              {following?.calibration
+                ? 'Ce qui manque passe à ta prochaine séance de calibrage.'
+                : 'Ce qui manque se trouvera de la même façon la première fois que tu feras l’exercice.'}
+            </p>
+          )}
         </Card>
-        {template && (
-          <Card title="Ta première vraie séance" icon="carte">
+        {following && after && (
+          <Card title={following.calibration ? 'Ensuite' : session ? 'Ta première vraie séance' : 'Ta prochaine séance'} icon="carte">
             <p>
-              <span className="date">{formatDate(first.date)}</span>
-              {template.name} : {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes, avec ces charges.
+              <span className="date">{formatDate(following.date)}</span>
+              {after.name} : {after.exercises} exercices, environ {after.minutes} minutes{following.calibration ? '' : ', avec ces charges'}.
             </p>
           </Card>
         )}
         <div className="dock">
           <div className="split">
             <button type="button" className="secondary" onClick={() => setView('list')}>Retour</button>
-            <button type="button" className="primary" onClick={() => void finishCalibration(db, today).then(onClose)}>Terminer</button>
+            <button type="button" className="primary" onClick={() => void finishCalibration(db, today, session?.id).then(onClose)}>Terminer</button>
           </div>
         </div>
       </>
@@ -139,10 +152,10 @@ export function Calibration({ onClose }: { onClose: () => void }) {
   return (
     <>
       {head}
-      <h1>Séance de calibrage</h1>
+      <h1>{title}</h1>
       <p>
-        On cherche ta charge de départ sur chaque exercice, sans jamais forcer : environ 45 minutes, un écran par exercice. Tu
-        peux quitter à tout moment, ce qui est trouvé est gardé.
+        Pas de séries à enchaîner aujourd’hui : tu apprends chaque machine et on cherche ton poids de départ, sans jamais forcer.
+        Environ {calibrationMinutes(exercises.length)} minutes. Tu peux quitter à tout moment, ce qui est trouvé est gardé.
       </p>
       {done === 0 && (
         <Card title="Avant de commencer">

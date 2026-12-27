@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { CurrentPlan } from '../db/program'
+import { describeSession } from '../engines/program'
 import { ALERT_MINUTES, buildIcs } from '../engines/schedule'
 import { Card } from './Screen'
 
@@ -8,12 +9,12 @@ export function CalendarExport({ plan }: { plan: CurrentPlan }) {
   const [time, setTime] = useState('18:00')
   const download = () => {
     const events = plan.upcoming.map((session) => {
-      const template = plan.program.templates.find((item) => item.key === session.templateKey)
+      const { name, minutes } = describeSession(plan.program, session)
       return {
         uid: `${session.programId}-${session.id}`,
         date: session.date,
-        title: `Sport : ${template?.name ?? 'séance'}`,
-        minutes: template?.estimatedMinutes ?? 60,
+        title: `Sport : ${name}`,
+        minutes,
       }
     })
     const url = URL.createObjectURL(new Blob([buildIcs(events, time, new Date())], { type: 'text/calendar' }))

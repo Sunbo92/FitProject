@@ -31,23 +31,36 @@ describe('calibrage enregistré', () => {
     expect(saved.trials).toBeUndefined()
   })
 
-  it('décale la séance du jour, ajuste l’objectif et donne l’XP une seule fois', async () => {
+  const pending = async (today: string) => {
+    const plan = (await loadPlan(db, today))!
+    return [...plan.missed, ...plan.upcoming]
+  }
+
+  it('coche la séance de calibrage, compte dans la semaine et donne l’XP une seule fois', async () => {
     await syncQuests(db, MONDAY)
-    await finishCalibration(db, MONDAY)
-    await finishCalibration(db, MONDAY)
-    const plan = (await loadPlan(db, MONDAY))!
-    expect(plan.upcoming[0].date).toBe('2001-01-04')
-    expect(plan.upcoming).toHaveLength(16)
+    const [session, following] = await pending(MONDAY)
+    await finishCalibration(db, MONDAY, session.id)
+    await finishCalibration(db, MONDAY, session.id)
+    expect((await pending(MONDAY))[0]).toEqual(following)
     const quests = await db.quests.toArray()
     expect(quests.filter((q) => q.type === 'calibrage')).toHaveLength(1)
-    expect(quests.find((q) => q.type === 'semaine')).toMatchObject({ target: 1 })
-    expect(computeGame(await loadGame(db, MONDAY)).xp).toBeGreaterThanOrEqual(100)
+    const game = computeGame(await loadGame(db, MONDAY))
+    expect(game.quests[0]).toMatchObject({ quest: { type: 'semaine', target: 2 }, value: 1 })
+    expect(game.weeks).toMatchObject([{ done: 1, target: 2 }])
+    // Aucune séance enregistrée : le compte des séances et les succès n'en tiennent pas compte.
+    expect(game.reports).toHaveLength(0)
+    expect(game.achievements).not.toContain('premiere-seance')
   })
 
-  it('décale aussi une séance manquée, sans la laisser au jour même', async () => {
-    await finishCalibration(db, '2001-01-04')
-    const plan = (await loadPlan(db, '2001-01-04'))!
-    expect(plan.missed).toEqual([])
-    expect(plan.upcoming[0].date).toBe('2001-01-08')
+  it('rattrapée le jour d’une autre, la décale ; le reste à trouver passe à la suivante', async () => {
+    await saveProfile(db, { ...profile, sessionMinutes: 30 }, MONDAY)
+    const [one, two] = await pending(MONDAY)
+    const [found, ...missing] = one.calibration!.exerciseIds
+    await setStartingLoad(db, found, { weightKg: 20, maxKg: 29 }, MONDAY, 1)
+    await finishCalibration(db, '2001-01-04', one.id)
+    const [next, normal] = await pending('2001-01-04')
+    expect(next).toMatchObject({ id: two.id, date: '2001-01-08' })
+    expect(next.calibration!.exerciseIds).toEqual([...missing, ...two.calibration!.exerciseIds])
+    expect(normal.date).toBe('2001-01-11')
   })
 })

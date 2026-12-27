@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
-import { createProgram, loadPlan, postponeSession, removeSpotterExercises, restoreDates, saveProfile } from './program'
+import { addCalibration, createProgram, loadPlan, postponeSession, removeSpotterExercises, restoreDates, saveProfile, skipCalibration } from './program'
 import { saveMeasure } from './tracking'
 import { finishSession, startSession } from './workout'
 
@@ -11,6 +11,12 @@ const profile: Profile = {
   id: 1, sex: 'femme', birthYear: 1970, heightCm: 170, weightKg: 70,
   goal: 'forme', trainingDays: [0, 3], sessionMinutes: 60,
   equipment: ['machine', 'cardio'], constraints: [], food: { servings: 1, excluded: [] },
+}
+
+/** Programme sans séances de calibrage : elles ont leurs propres tests. */
+async function saveWithoutCalibration(...args: Parameters<typeof saveProfile>) {
+  await saveProfile(...args)
+  await skipCalibration(args[0])
 }
 
 describe('programme enregistré', () => {
@@ -22,7 +28,7 @@ describe('programme enregistré', () => {
 
   it('crée le profil, la première pesée, le programme et 8 semaines de séances', async () => {
     expect(await loadPlan(db, MONDAY)).toBeNull()
-    await saveProfile(db, profile, MONDAY, '2001-01-08')
+    await saveWithoutCalibration(db, profile, MONDAY, '2001-01-08')
     const plan = (await loadPlan(db, MONDAY))!
     expect(plan.profile).toEqual(profile)
     expect(plan.upcoming).toHaveLength(16)
@@ -31,32 +37,33 @@ describe('programme enregistré', () => {
   })
 
   it('garde le programme si seules les autres réponses changent', async () => {
-    await saveProfile(db, profile, MONDAY)
-    await saveProfile(db, { ...profile, weightKg: 69, food: { servings: 3, excluded: [] } }, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
+    await saveWithoutCalibration(db, { ...profile, weightKg: 69, food: { servings: 3, excluded: [] } }, MONDAY)
     expect(await db.programs.count()).toBe(1)
     expect(await db.measures.toArray()).toMatchObject([{ date: MONDAY, weightKg: 69 }])
   })
 
   it('reprend la dernière pesée, sans en inventer une quand le poids n’est pas modifié', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await saveMeasure(db, '2001-01-03', { weightKg: 68 })
     const current = (await loadPlan(db, '2001-01-05'))!.profile
     expect(current.weightKg).toBe(68)
-    await saveProfile(db, { ...current, food: { servings: 2, excluded: [] } }, '2001-01-05')
+    await saveWithoutCalibration(db, { ...current, food: { servings: 2, excluded: [] } }, '2001-01-05')
     expect(await db.measures.count()).toBe(2)
   })
 
   it('ne reprogramme pas une séance le jour où une autre est en cours', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await startSession(db, (await loadPlan(db, MONDAY))!.program.templates[0], MONDAY, 1)
     await createProgram(db, profile, MONDAY, MONDAY)
+    await skipCalibration(db)
     expect((await loadPlan(db, MONDAY))!.upcoming[0].date).toBe('2001-01-04')
   })
 
   it('remplace les séances à venir sans toucher aux séances passées ou faites', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await db.plannedSessions.where('date').equals('2001-01-04').modify({ status: 'done' })
-    await saveProfile(db, { ...profile, trainingDays: [0, 3, 5] }, '2001-01-04')
+    await saveWithoutCalibration(db, { ...profile, trainingDays: [0, 3, 5] }, '2001-01-04')
     const dates = (await db.plannedSessions.orderBy('date').toArray()).map((s) => s.date)
     expect(dates.slice(0, 4)).toEqual([MONDAY, '2001-01-04', '2001-01-06', '2001-01-08'])
     expect(dates).toHaveLength(2 + 24)
@@ -64,7 +71,7 @@ describe('programme enregistré', () => {
   })
 
   it('propose les poids libres après 16 séances', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     expect((await loadPlan(db, MONDAY))!.program.guided).toBe(true)
     const done = { date: MONDAY, name: '', templateKey: '', express: false, startedAt: 0, endedAt: 1, exercises: [] }
     await db.sessions.bulkAdd(Array.from({ length: 16 }, () => ({ ...done })))
@@ -73,7 +80,7 @@ describe('programme enregistré', () => {
   })
 
   it('retire les exercices avec pareur d’un programme existant sans toucher au reste', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     const { program } = (await loadPlan(db, MONDAY))!
     await db.plannedSessions.where('date').equals(MONDAY).modify({ status: 'done' })
     const planned = await db.plannedSessions.toArray()
@@ -92,7 +99,7 @@ describe('report de séance', () => {
   let db: AppDatabase
   beforeEach(async () => {
     db = new AppDatabase('test-report')
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
   })
   afterEach(() => db.delete())
 
@@ -127,7 +134,7 @@ describe('séance rattrapée', () => {
   afterEach(() => db.delete())
 
   it('coche la séance manquée et décale celle prévue le même jour', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     const plan = (await loadPlan(db, '2001-01-04'))!
     const template = plan.program.templates.find((t) => t.key === plan.missed[0].templateKey)!
     const id = await startSession(db, template, '2001-01-04', 0)
@@ -138,5 +145,64 @@ describe('séance rattrapée', () => {
       ['2001-01-08', 'planned'],
       ['2001-01-11', 'planned'],
     ])
+  })
+})
+
+describe('séances de calibrage du programme', () => {
+  let db: AppDatabase
+  beforeEach(() => {
+    db = new AppDatabase('test-calibrage')
+  })
+  afterEach(() => db.delete())
+
+  const next = async (today: string) => {
+    const plan = (await loadPlan(db, today))!
+    return [...plan.missed, ...plan.upcoming]
+  }
+
+  it('ouvrent un nouveau programme sans retirer de séance normale', async () => {
+    await saveProfile(db, profile, MONDAY, '2001-01-08')
+    const [first, ...rest] = await next(MONDAY)
+    expect(first).toMatchObject({ date: '2001-01-08', week: 1, calibration: { part: 1, parts: 1 } })
+    expect(rest).toHaveLength(16)
+    expect(rest[0].date).toBe('2001-01-11')
+    expect(rest.every((s) => !s.calibration)).toBe(true)
+  })
+
+  it('s’ajoutent à un programme déjà en place, une seule fois, sans rien perdre', async () => {
+    await saveWithoutCalibration(db, { ...profile, sessionMinutes: 30 }, MONDAY)
+    const { program } = (await loadPlan(db, MONDAY))!
+    const known = program.templates[0].exercises[0].exerciseId
+    await db.loads.add({ id: known, weightKg: 30, date: MONDAY, at: 1 })
+    await db.programs.where('id').equals(program.id).modify((row) => { delete row.calibrated })
+    const before = await next(MONDAY)
+
+    // Ouverte le mercredi : la séance de lundi, manquée, suit le calibrage.
+    await addCalibration(db, '2001-01-03')
+    await addCalibration(db, '2001-01-03')
+    const after = await next('2001-01-03')
+    expect(after.slice(0, 3).map((s) => [s.date, s.calibration?.part])).toEqual([['2001-01-04', 1], ['2001-01-08', undefined], ['2001-01-11', undefined]])
+    expect(after.flatMap((s) => s.calibration?.exerciseIds ?? [])).not.toContain(known)
+    expect(after.filter((s) => !s.calibration).map((s) => [s.id, s.week])).toEqual(before.map((s) => [s.id, s.week]))
+    expect(await db.loads.count()).toBe(1)
+    expect(await db.profile.get(1)).toMatchObject({ trainingDays: [0, 3], sessionMinutes: 30 })
+  })
+
+  it('laissent leur place si on les passe', async () => {
+    await saveProfile(db, profile, MONDAY)
+    await skipCalibration(db)
+    const plan = await next(MONDAY)
+    expect(plan).toHaveLength(16)
+    expect(plan[0]).toMatchObject({ date: MONDAY, templateKey: 'corps-a' })
+    await addCalibration(db, MONDAY)
+    expect(await next(MONDAY)).toEqual(plan)
+  })
+
+  it('ne reviennent pas quand les charges sont connues', async () => {
+    await saveProfile(db, profile, MONDAY)
+    const [{ calibration }] = await next(MONDAY)
+    await db.loads.bulkPut(calibration!.exerciseIds.map((id) => ({ id, weightKg: 20, date: MONDAY, at: 1 })))
+    await createProgram(db, profile, MONDAY, MONDAY)
+    expect((await next(MONDAY)).some((s) => s.calibration)).toBe(false)
   })
 })
