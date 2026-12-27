@@ -55,6 +55,7 @@ button:disabled { opacity: 0.45; }
   width: 100%; min-height: 54px; margin-bottom: 14px; padding: 0 12px; border: 0; border-radius: 16px;
   background: var(--raised); color: var(--text); font-weight: 600;
 }
+a.secondary { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .link, .back, .workout-head button { min-height: 44px; border: 0; background: none; color: var(--accent); font-weight: 600; }
 .link { display: block; margin: 0 auto 4px; padding: 0 12px; }
 .link.warning, .warning { color: var(--gold); }

@@ -6,7 +6,7 @@ import type { Goal, TrainingSettings } from './profile'
 
 export const PROGRAM_WEEKS = 8
 /** Blocs de 4 semaines : la dernière est allégée. */
-const BLOCK_WEEKS = 4
+export const BLOCK_WEEKS = 4
 /** Nombre de séances faites avant de proposer les poids libres (8 semaines à 2 séances). */
 const GUIDED_SESSIONS = 16
 export const WARMUP_MINUTES = 5
