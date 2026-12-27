@@ -1,5 +1,8 @@
 import { useState } from 'react'
+import { CalendarExport } from '../components/CalendarExport'
 import { ExerciseLibrary } from '../components/ExerciseLibrary'
+import { MonthCalendar } from '../components/MonthCalendar'
+import { PostponeNotice, usePostpone } from '../components/postpone'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
 import { usePlan } from '../components/usePlan'
@@ -11,10 +14,12 @@ import { isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionTemplate) => void }) {
-  const { profile, program, upcoming } = plan
+  const { profile, program, upcoming, missed } = plan
   const templateOf = (key: string) => program.templates.find((template) => template.key === key)!
-  const week = upcoming[0]?.week
+  const pending = [...missed, ...upcoming]
+  const week = pending[0]?.week
   const today = toIsoDate(new Date())
+  const postpone = usePostpone()
   return (
     <>
       <p>
@@ -32,21 +37,30 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
         </Card>
       ) : (
         <Card title={`Semaine ${week} sur ${program.weeks}${isDeloadWeek(week) ? ' · allégée' : ''}`}>
-          {upcoming
+          {pending
             .filter((session) => session.week === week)
             .map((session) => {
               const template = templateOf(session.templateKey)
               return (
-                <button key={session.id} type="button" className="row" onClick={() => onOpen(template)}>
-                  <span className="date">{formatDate(session.date)}</span>
-                  <small>
-                    {template.name} · {template.exercises.length} exercices · {template.estimatedMinutes} min
-                  </small>
-                </button>
+                <div key={session.id} className="meal">
+                  <button type="button" className="row" onClick={() => onOpen(template)}>
+                    <span className="date">{formatDate(session.date)}</span>
+                    <small>
+                      {template.name} · {template.exercises.length} exercices · {template.estimatedMinutes} min
+                    </small>
+                    {session.date < today && <small className="warning">À rattraper</small>}
+                  </button>
+                  <button type="button" className="change" onClick={() => postpone.run(session.id)}>
+                    Reporter
+                  </button>
+                </div>
               )
             })}
+          <PostponeNotice {...postpone} />
         </Card>
       )}
+      <MonthCalendar plan={plan} onOpen={onOpen} />
+      {pending.length > 0 && <CalendarExport plan={plan} />}
       <Card title="Tes séances types">
         <p>Elles s’enchaînent dans cet ordre, puis on recommence.</p>
         {program.templates.map((template) => (

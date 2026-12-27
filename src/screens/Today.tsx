@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { LevelBadge, XpBar } from '../components/game'
+import { PostponeNotice, usePostpone } from '../components/postpone'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
 import { usePlan } from '../components/usePlan'
@@ -17,25 +18,34 @@ function NextSession({ plan, onOpen, onStart }: {
   onStart: ScreenProps['onStart']
 }) {
   const [next] = plan.upcoming
-  if (!next) {
+  const [missed] = plan.missed
+  const postpone = usePostpone()
+  const current = missed ?? next
+  if (!current) {
     return (
       <Card title="Programme terminé">
         <p>Va dans l’onglet Programme pour créer la suite.</p>
       </Card>
     )
   }
-  const template = plan.program.templates.find((item) => item.key === next.templateKey)!
-  const isToday = next.date === toIsoDate(new Date())
+  const template = plan.program.templates.find((item) => item.key === current.templateKey)!
+  const isToday = current.date === toIsoDate(new Date())
   return (
-    <Card title={isToday ? 'Ta séance du jour' : 'Ta prochaine séance'}>
+    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'}>
       <p className="sentence">
-        {!isToday && `${formatDate(next.date)} : `}
+        {!isToday && `${formatDate(current.date)} : `}
         {template.name}, {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes.
-        {isDeloadWeek(next.week) && ' Semaine allégée : tu récupères.'}
+        {isDeloadWeek(current.week) && ' Semaine allégée : tu récupères.'}
+        {missed && ' Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.'}
       </p>
       <button type="button" className="primary spaced" onClick={() => onStart(template, false)}>
         Commencer la séance
       </button>
+      {missed && (
+        <button type="button" className="secondary" onClick={() => postpone.run(missed.id)}>
+          Reporter
+        </button>
+      )}
       <div className="split even">
         <button type="button" className="secondary" onClick={() => onOpen(template)}>
           Voir la séance
@@ -44,6 +54,12 @@ function NextSession({ plan, onOpen, onStart }: {
           Express 20 min
         </button>
       </div>
+      {!missed && isToday && (
+        <button type="button" className="link" onClick={() => postpone.run(current.id)}>
+          Pas aujourd’hui : reporter
+        </button>
+      )}
+      <PostponeNotice {...postpone} />
     </Card>
   )
 }

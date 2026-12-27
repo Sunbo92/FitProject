@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test'
+
+test('reporter une séance manquée, voir le mois et exporter vers le Calendrier', async ({ page }) => {
+  // 2027-01-04 est un lundi.
+  await page.clock.setFixedTime(new Date(2027, 0, 4, 10, 0))
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Commencer' }).click()
+  const next = () => page.getByRole('button', { name: 'Continuer' }).click()
+  await page.getByRole('button', { name: 'Femme' }).click()
+  await page.getByLabel('Année de naissance').fill('1980')
+  await page.getByLabel('Taille').fill('170')
+  await page.getByLabel('Poids').fill('70')
+  await next()
+  await page.getByRole('button', { name: 'Remise en forme' }).click()
+  await next()
+  await next()
+  await next()
+  await next()
+  await page.getByRole('button', { name: 'Créer mon programme' }).click()
+  await expect(page.getByRole('heading', { name: 'Semaine 1 sur 8' })).toBeVisible()
+
+  await page.clock.setFixedTime(new Date(2027, 0, 5, 10, 0))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Une séance à rattraper' })).toBeVisible()
+  await page.getByRole('button', { name: 'Reporter', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Ta prochaine séance' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Programme' }).click()
+  await expect(page.getByRole('button', { name: /lundi 4 janvier, séance/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mois suivant' }).click()
+  await page.getByRole('button', { name: 'Mois précédent' }).click()
+  await page.getByRole('button', { name: /11 janvier, séance prévue/ }).click()
+  const file = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Ajouter au Calendrier' }).click()
+  expect((await file).suggestedFilename()).toBe('seances.ics')
+})
