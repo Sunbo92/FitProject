@@ -15,3 +15,5 @@ npm run e2e      # parcours dans un navigateur (après build)
 ```
 
 Chaque mise à jour de la branche `main` est testée puis publiée sur GitHub Pages.
+
+Sauvegarde : dans Profil, « Sauvegarder mes données » produit un fichier à garder hors du dépôt ; « Restaurer une sauvegarde » remplace toutes les données du téléphone par son contenu.

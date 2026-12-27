@@ -75,7 +75,12 @@ export async function saveProfile(db: AppDatabase, profile: Profile, today: stri
   await db.transaction('rw', [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions], async () => {
     const previous = await db.profile.get(PROFILE_ID)
     // Le questionnaire ne connaît pas les réglages du profil : ils sont gardés.
-    await db.profile.put({ ...(previous?.tone && { tone: previous.tone }), ...profile, id: PROFILE_ID })
+    await db.profile.put({
+      ...(previous?.tone && { tone: previous.tone }),
+      ...(previous?.restAdjust && { restAdjust: previous.restAdjust }),
+      ...profile,
+      id: PROFILE_ID,
+    })
     if (previous?.weightKg !== profile.weightKg) {
       const measure = await db.measures.where('date').equals(today).first()
       if (measure) await db.measures.update(measure.id, { weightKg: profile.weightKg })

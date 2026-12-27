@@ -12,6 +12,10 @@ const PULL_EQUIPMENT: Equipment[] = ['machine', 'poulie', 'halteres']
 
 export const TONES = { bienveillant: 'Bienveillant', exigeant: 'Exigeant' } as const
 
+/** Secondes ajoutées au repos conseillé. */
+export const REST_ADJUSTS = [[-30, '30 s de moins'], [0, 'Conseillé'], [30, '30 s de plus']] as const
+
+export type RestAdjust = (typeof REST_ADJUSTS)[number][0]
 export type Tone = keyof typeof TONES
 export type Goal = keyof typeof GOALS
 export type Sex = keyof typeof SEXES
@@ -41,6 +45,8 @@ export interface Profile extends TrainingSettings {
   food: { servings: number; excluded: string[] }
   /** Ton du coach, bienveillant par défaut. */
   tone?: Tone
+  /** Repos plus court ou plus long que le conseil, appliqué aux séances suivantes. */
+  restAdjust?: RestAdjust
 }
 
 export type BodyFields = Pick<Profile, 'birthYear' | 'heightCm' | 'weightKg'>

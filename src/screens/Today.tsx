@@ -1,15 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { BackupReminder, RestoreBackup } from '../components/Backup'
 import { PlayerBar } from '../components/game'
 import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
 import { PostponeNotice, usePostpone } from '../components/postpone'
+import { RecipeSheet } from '../components/RecipeSheet'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
+import { TonightCard } from '../components/TonightCard'
 import { usePlan } from '../components/usePlan'
+import { RECIPE_BY_ID } from '../data/meals'
 import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
 import { activeSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
+import type { Dinner } from '../engines/menu'
 import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
@@ -69,11 +74,23 @@ function NextSession({ plan, onOpen, onStart }: {
 export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenProps) {
   const plan = usePlan()
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
+  const [dinner, setDinner] = useState<Dinner | null>(null)
   const active = useLiveQuery(() => activeSession(db))
   const doneToday = useLiveQuery(
     () => db.sessions.where('date').equals(toIsoDate(new Date())).filter((s) => s.endedAt !== undefined).count(),
   )
   if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
+  if (dinner) {
+    return (
+      <RecipeSheet
+        recipe={RECIPE_BY_ID.get(dinner.recipeId)!}
+        servings={plan?.profile.food.servings ?? 2}
+        portion={dinner.portion}
+        backLabel="Aujourd'hui"
+        onBack={() => setDinner(null)}
+      />
+    )
+  }
   return (
     <Screen title="Aujourd'hui">
       {gameState && <PlayerBar level={gameState.game} />}
@@ -85,6 +102,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
           <button type="button" className="primary" onClick={onQuestionnaire}>
             Commencer
           </button>
+          <RestoreBackup />
         </Card>
       )}
       {active && (
@@ -101,8 +119,10 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
         </Card>
       )}
       {plan && !active && <NextSession plan={plan} onOpen={setOpened} onStart={onStart} />}
+      <TonightCard onOpen={setDinner} />
       {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}
       {gameState && plan && <QuestBoard state={gameState} />}
+      <BackupReminder />
       {plan && (plan.profile.why || plan.profile.target) && (
         <Card title="Ton pourquoi">
           {plan.profile.why && <p>{plan.profile.why}</p>}

@@ -244,3 +244,8 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
 .boss h2 { color: var(--gold); }
 @keyframes pop { 0% { transform: scale(0.8); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .xp-gain, .level-up, .boss.beaten { animation: none; } .xp-track > div { transition: none; } }
+/* Sauvegarde : le champ fichier couvre son libellé, présenté comme un bouton. */
+.file { position: relative; display: grid; place-content: center; margin-bottom: 8px; }
+.file input { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.card .file { background: var(--bg); }
+.card > .primary + .file, .card > .secondary + .file { margin-top: 10px; }

@@ -54,6 +54,12 @@ test('compose les dîners de la semaine, en change un et garde les courses coch�
   await expect(page.getByText(/^Pour 2 personnes\. Ta part : \d+ % du plat\.$/)).toBeVisible()
   await page.getByRole('button', { name: '‹ Menu' }).click()
 
+  await page.getByRole('button', { name: 'Aujourd\'hui' }).click()
+  await expect(page.getByRole('heading', { name: 'Ce soir au menu' })).toBeVisible()
+  await page.getByRole('button', { name: 'Voir la recette' }).click()
+  await page.getByRole('button', { name: '‹ Aujourd\'hui' }).click()
+  await page.getByRole('button', { name: 'Repas' }).click()
+
   await page.getByRole('button', { name: 'Courses' }).click()
   await page.getByRole('checkbox').first().click()
   await expect(page.getByRole('checkbox').first()).toBeChecked()

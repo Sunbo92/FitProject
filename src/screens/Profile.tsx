@@ -1,3 +1,5 @@
+import { BackupControls } from '../components/Backup'
+import { beep, unlockSound } from '../components/beep'
 import { Choices } from '../components/form'
 import { Card, Screen } from '../components/Screen'
 import { StorageStatus } from '../components/StorageStatus'
@@ -6,7 +8,7 @@ import { WakeLockTest } from '../components/WakeLockTest'
 import { db } from '../db/db'
 import { PROFILE_ID } from '../db/program'
 import { WEEKDAYS } from '../engines/dates'
-import { GOALS, TONES, type Tone } from '../engines/profile'
+import { GOALS, REST_ADJUSTS, TONES, type Tone } from '../engines/profile'
 import type { ScreenProps } from './types'
 
 export function Profile({ onQuestionnaire }: ScreenProps) {
@@ -36,11 +38,33 @@ export function Profile({ onQuestionnaire }: ScreenProps) {
           />
         </Card>
       )}
+      {plan && (
+        <Card title="Repos entre les séries">
+          <p>Conseillé : 2 minutes sur les grands mouvements, 1 min 30 sur les autres.</p>
+          <Choices
+            label="Durée du repos"
+            options={REST_ADJUSTS}
+            selected={[plan.profile.restAdjust ?? 0]}
+            onToggle={(restAdjust) => void db.profile.update(PROFILE_ID, { restAdjust })}
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              unlockSound()
+              beep()
+            }}
+          >
+            Tester le son de fin de repos
+          </button>
+        </Card>
+      )}
       <Card title="Écran allumé">
         <WakeLockTest />
       </Card>
       <Card title="Données">
         <StorageStatus />
+        <BackupControls />
       </Card>
     </Screen>
   )

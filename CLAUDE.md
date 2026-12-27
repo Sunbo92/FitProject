@@ -6,7 +6,7 @@
 - Données utilisateur dans Dexie (`src/db`) ; un changement d'index ajoute une `version()`, sans modifier les précédentes.
 - Ambiance jeu de rôle originale (jamais l'identité d'un jeu existant) : briques dans `src/components/game.tsx`.
 - XP, niveau et succès se calculent depuis les séances, mesures et quêtes (`src/engines/game.ts`) : ne jamais les stocker. `xpLog` reste vide.
-- La sauvegarde (export/import) doit inclure toutes les tables Dexie, dont `quests` et `achievements`.
+- La sauvegarde (export/import) doit inclure toutes les tables Dexie, dont `quests` et `achievements`. Une `version()` qui convertit des données doit aussi convertir les fichiers importés plus anciens (`src/db/backup.ts`).
 - Les chronos se calculent depuis l'heure de départ (iOS met la page en veille).
 - Tout fonctionne hors ligne : pas de ressource distante.
 - Avant de livrer : `npm test && npm run build && npm run e2e`.

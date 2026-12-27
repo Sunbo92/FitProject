@@ -1,7 +1,7 @@
 import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import { startWorkout, type Workout } from '../engines/workout'
 import type { AppDatabase, Session } from './db'
-import { postponeSession } from './program'
+import { postponeSession, PROFILE_ID } from './program'
 
 /** Séance commencée et pas encore terminée. */
 export async function activeSession(db: AppDatabase): Promise<Session | null> {
@@ -21,7 +21,7 @@ export async function startSession(
   now: number,
   express = false,
 ): Promise<number> {
-  return db.transaction('rw', [db.sessions, db.plannedSessions], async () => {
+  return db.transaction('rw', [db.sessions, db.plannedSessions, db.profile], async () => {
     const active = await activeSession(db)
     if (active) return active.id
     // La plus ancienne séance du programme en cours avec ce contenu (manquée comprise) sera cochée à la fin.
@@ -30,6 +30,8 @@ export async function startSession(
     const planned = pending.find((s) => s.templateKey === template.key)
     const boss = !express && planned !== undefined && isBossSession(planned, pending)
     const workout = startWorkout(template, today, now, express, planned !== undefined && isDeloadWeek(planned.week) && !boss)
+    const adjust = (await db.profile.get(PROFILE_ID))?.restAdjust
+    if (adjust) workout.exercises = workout.exercises.map((entry) => ({ ...entry, restSeconds: entry.restSeconds + adjust }))
     return db.sessions.add({ ...workout, ...(boss && { boss }), ...(planned && { plannedSessionId: planned.id }) })
   })
 }

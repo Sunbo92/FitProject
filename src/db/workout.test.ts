@@ -37,6 +37,16 @@ describe('séance enregistrée', () => {
     expect((await loadPlan(db, MONDAY))!.upcoming).toHaveLength(15)
   })
 
+  it('applique le repos réglé dans le profil aux séances démarrées', async () => {
+    const [template] = (await loadPlan(db, MONDAY))!.program.templates
+    await db.profile.update(1, { restAdjust: -30 })
+    const id = await startSession(db, template, MONDAY, 0)
+    expect((await db.sessions.get(id))!.exercises.map((e) => e.restSeconds)).toEqual(template.exercises.map((e) => e.restSeconds - 30))
+    // Le questionnaire ne l'efface pas.
+    await saveProfile(db, profile, MONDAY)
+    expect((await db.profile.get(1))!.restAdjust).toBe(-30)
+  })
+
   it('ne coche rien si la séance est annulée, et ne la compte pas', async () => {
     const plan = (await loadPlan(db, MONDAY))!
     const id = await startSession(db, plan.program.templates[0], MONDAY, 0)
