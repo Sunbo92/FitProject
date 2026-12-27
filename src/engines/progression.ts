@@ -1,26 +1,27 @@
 import { daysBetween } from './dates'
 import type { Exercise } from './exercises'
 import type { ProgramExercise } from './program'
-import { isAssisted, performances, usesWeight, weightStep, type ExerciseLog, type Feeling, type Performance, type SetLog, type Workout } from './workout'
+import { easier, harder, startingLoad, stepOf, type Load } from './loads'
+import { isAssisted, performances, usesWeight, type ExerciseLog, type Performance, type Workout } from './workout'
 
 // Moteur de progression : décide la charge et les répétitions du jour à partir des séances faites.
 // Rien n'est stocké : mêmes séances, même objectif.
 
-/** Baisse après stagnation, à la reprise et en semaine allégée. */
+/** Répétitions gardées à la reprise d'un exercice sans charge. */
 const LIGHTER = 0.9
 const STALL_SESSIONS = 3
 export const ABSENCE_DAYS = 14
 /** Répétitions manquantes sous la fourchette à partir desquelles la charge est jugée trop lourde. */
 const TOO_HEAVY_MARGIN = 2
-/** Pendant le calibrage, une série facile fait monter d'au moins 25 %. */
-const CALIBRATION_JUMP = 0.25
-const EMPTY_BAR_KG = 20
+/** Premières séances après le calibrage : si c'est facile, on monte sans attendre le haut de la fourchette. */
+const REFINE_SESSIONS = 3
+const REFINE_JUMP = 0.1
+/** Répétitions demandées au plus en attendant un cran trop haut. */
+const EXTRA_REPS = 5
 /** Sans charge, on dépasse la fourchette jusqu'à une fois et demie son maximum. */
 const BODYWEIGHT_CEILING = 1.5
-/** Poids de corps supposé si le profil manque (aide des machines assistées). */
-const DEFAULT_BODY_KG = 70
-
-export type TargetKind = 'calibration' | 'increase' | 'hold' | 'lighter' | 'comeback' | 'deload'
+/** « calibration » : charge inconnue ; « start » : première séance à la charge trouvée. */
+export type TargetKind = 'calibration' | 'start' | 'increase' | 'hold' | 'lighter' | 'comeback' | 'deload'
 
 export interface Target {
   kind: TargetKind
@@ -39,48 +40,31 @@ export interface Context {
   date: string
   deload?: boolean
   bodyWeightKg?: number
+  /** Charges de départ et crans des machines. */
+  loads?: Load[]
 }
 
 export const formatKg = (value: number) => `${String(value).replace('.', ',')} kg`
 
-const round = (value: number, step: number) => Math.round(value / step) * step
-
-/** Hausse d'une séance à l'autre : 2,5 kg en haut, 5 kg en bas, moins avec des haltères. */
-export function increment(exercise: Exercise, weightKg: number): number {
+/** Hausse voulue d'une séance à l'autre : 2,5 kg en haut, 5 kg en bas, moins avec des haltères. */
+function usualIncrement(exercise: Exercise, weightKg: number): number {
   if (exercise.equipment === 'halteres') return exercise.group === 'jambes' || weightKg >= 10 ? 2 : 1
   return exercise.group === 'jambes' ? 5 : 2.5
 }
 
-/** Première charge proposée, volontairement très légère. */
-export function startingLoad(exercise: Exercise, bodyWeightKg = DEFAULT_BODY_KG): number {
-  if (isAssisted(exercise.id)) return round(bodyWeightKg * 0.6, 5)
-  if (exercise.equipment === 'barre') return EMPTY_BAR_KG
-  if (exercise.equipment === 'halteres') return exercise.compound ? 4 : 2
-  return (exercise.compound ? 10 : 5) * (exercise.group === 'jambes' ? 2 : 1)
+/** Hausse réelle : la hausse voulue, en crans entiers de la machine (au moins un). */
+export function increment(exercise: Exercise, weightKg: number, step?: number): number {
+  const usual = usualIncrement(exercise, weightKg)
+  return step ? Math.max(1, Math.round(usual / step)) * step : usual
 }
 
-/** Rend l'exercice plus dur de `delta` kg ; une machine assistée aide alors moins. */
-function harder(exercise: Exercise, weightKg: number, delta: number): number {
-  return Math.max(0, isAssisted(exercise.id) ? weightKg - delta : weightKg + delta)
-}
-
-/** Environ 10 % plus facile, arrondi au cran ; inchangé si le cran suivant serait une trop grosse baisse. */
-function easier(exercise: Exercise, weightKg: number): number {
-  const step = weightStep(exercise)
-  if (isAssisted(exercise.id)) return Math.max(weightKg + step, round(weightKg * (2 - LIGHTER), step))
-  const lighter = round(weightKg * LIGHTER, step)
-  const next = lighter < weightKg ? lighter : step <= weightKg / 4 ? weightKg - step : weightKg
-  return Math.min(weightKg, Math.max(next, exercise.equipment === 'barre' ? EMPTY_BAR_KG : 0))
-}
-
-/** Charge de la série suivante pendant la recherche de la charge de départ. */
-export function calibrate(exercise: Exercise, range: [number, number], set: SetLog, feeling = set.feeling): number {
-  const weightKg = set.weightKg ?? 0
-  const step = increment(exercise, weightKg)
-  if (set.reps < range[0]) return easier(exercise, weightKg)
-  if (feeling === 'facile') return harder(exercise, weightKg, Math.max(2 * step, round(weightKg * CALIBRATION_JUMP, weightStep(exercise))))
-  if (feeling === undefined && set.reps >= range[1]) return harder(exercise, weightKg, step)
-  return weightKg
+/** Répétitions à atteindre avant de monter : plus que la fourchette quand le cran suivant est loin. */
+function topReps(exercise: Exercise, weightKg: number, [min, max]: [number, number], step?: number): number {
+  const jump = increment(exercise, weightKg, step)
+  if (isAssisted(exercise.id) || weightKg === 0 || jump <= usualIncrement(exercise, weightKg)) return max
+  // Formule d'Epley : assez de force ici pour tenir le bas de la fourchette au cran suivant.
+  const needed = Math.ceil(30 * ((1 + jump / weightKg) * (1 + min / 30) - 1))
+  return Math.min(max + EXTRA_REPS, Math.max(max, needed))
 }
 
 interface Work {
@@ -132,13 +116,31 @@ export function prescribe(
   const timed = exercise.measure === 'time'
   const unit = timed ? 'secondes' : 'répétitions'
   const each = (value: (i: number) => number) => Array.from({ length: sets }, (_, i) => value(i))
-  const history = performances(context.sessions, exercise.id)
+  const load = context.loads?.find(({ id }) => id === exercise.id)
+  // Une charge de départ fixée après des séances les remplace.
+  const start = load?.weightKg !== undefined && load.date! <= context.date ? { weightKg: load.weightKg, date: load.date!, at: load.at! } : undefined
+  const history = performances(context.sessions, exercise.id).filter(({ endedAt }) => !start || endedAt > start.at)
   const last = history.at(-1)
+  const step = stepOf(exercise, load)
+  const amount = (kg: number) => (assisted ? `${formatKg(kg)} d’aide` : formatKg(kg))
+
+  if (!last && start) {
+    const light = context.deload || wasAbsent(start.date, context)
+    const weightKg = light ? easier(exercise, start.weightKg, step) : start.weightKg
+    return {
+      kind: light ? (context.deload ? 'deload' : 'comeback') : 'start',
+      weightKg,
+      reps: each(() => min),
+      message: light
+        ? `On démarre en douceur à ${amount(weightKg)}, un peu sous ta charge de départ.`
+        : `Ta charge de départ : ${amount(weightKg)}. Vise ${min} répétitions bien faites à chaque série.`,
+    }
+  }
 
   if (!last) {
     return {
       kind: 'calibration',
-      ...(loaded && { weightKg: startingLoad(exercise, context.bodyWeightKg) }),
+      ...(loaded && { weightKg: startingLoad(exercise, context.bodyWeightKg, step) }),
       reps: each(() => min),
       message: !loaded
         ? `Première fois : le but est de bien faire le geste, sans forcer.`
@@ -162,12 +164,12 @@ export function prescribe(
         message: 'Te revoilà, bravo. On reprend un peu en dessous, le niveau revient vite.',
       }
     }
-    const step = timed ? 5 : 1
+    const more = timed ? 5 : 1
     const ceiling = Math.round(max * BODYWEIGHT_CEILING)
     const done = work.reps.every((reps) => reps >= ceiling)
     return {
       kind: 'hold',
-      reps: each((i) => Math.max(lastReps(i), Math.min(ceiling, lastReps(i) + step))),
+      reps: each((i) => Math.max(lastReps(i), Math.min(ceiling, lastReps(i) + more))),
       message: done
         ? 'Tu as largement atteint l’objectif : garde ce niveau et soigne le geste.'
         : timed
@@ -177,8 +179,8 @@ export function prescribe(
   }
 
   const { weightKg } = work
-  const lighter = easier(exercise, weightKg)
-  const amount = (kg: number) => (assisted ? `${formatKg(kg)} d’aide` : formatKg(kg))
+  const lighter = easier(exercise, weightKg, step)
+  const top = topReps(exercise, weightKg, range, load?.step)
 
   if (context.deload) {
     return {
@@ -197,23 +199,37 @@ export function prescribe(
     }
   }
 
-  const finalSet = last.sets.at(-1)!
-  if (history.length === 1 && last.feeling === 'facile' && finalSet.reps >= min) {
-    const next = calibrate(exercise, range, finalSet, 'facile')
+  // Reprise bien tenue : on retrouve la charge d'avant l'absence, sans remonter toute la fourchette.
+  const before = history.at(-2)
+  const beforeWork = works.at(-2)
+  if (
+    before && beforeWork && last.feeling !== 'dur' &&
+    wasAbsent(before.date, { ...context, date: last.date }) &&
+    weightKg !== beforeWork.weightKg && weightKg === easier(exercise, beforeWork.weightKg, step) &&
+    [...work.reps, ...beforeWork.reps].every((reps) => reps >= min)
+  ) {
     return {
-      kind: 'calibration',
-      weightKg: next,
+      kind: 'increase',
+      weightKg: beforeWork.weightKg,
       reps: each(() => min),
-      message: `C’était facile : on continue à chercher ta charge, à partir de ${amount(next)}.`,
+      message: `Reprise réussie : on retrouve ${amount(beforeWork.weightKg)}, vise au moins ${min} répétitions.`,
     }
   }
 
-  const atTop = (index: number) => works[index].reps.length >= history[index].planned && works[index].reps.every((reps) => reps >= max)
+  if (history.length <= REFINE_SESSIONS && last.feeling === 'facile' && work.reps.length >= last.planned && work.reps.every((reps) => reps >= min)) {
+    const jump = Math.max(increment(exercise, weightKg, load?.step), Math.round((weightKg * REFINE_JUMP) / step) * step)
+    const next = harder(exercise, weightKg, jump)
+    if (next !== weightKg) {
+      return { kind: 'increase', weightKg: next, reps: each(() => min), message: `C’était facile : on passe à ${amount(next)}, vise au moins ${min} répétitions.` }
+    }
+  }
+
+  const atTop = (index: number) => works[index].reps.length >= history[index].planned && works[index].reps.every((reps) => reps >= top)
   const index = works.length - 1
   if (atTop(index)) {
     // Deux fois de suite au maximum : on monte même si c'était dur, sinon on resterait bloqué là.
     const confirmed = index > 0 && works[index - 1].weightKg === weightKg && atTop(index - 1)
-    const next = harder(exercise, weightKg, increment(exercise, weightKg))
+    const next = harder(exercise, weightKg, increment(exercise, weightKg, load?.step))
     if (next === weightKg) {
       return { kind: 'hold', weightKg, reps: each(() => max), message: 'Tu n’as plus besoin d’aide : garde ce niveau et soigne le geste.' }
     }
@@ -223,15 +239,15 @@ export function prescribe(
         weightKg: next,
         reps: each(() => min),
         message: assisted
-          ? `Tu as atteint ${max} répétitions partout : on passe à ${amount(next)}, vise au moins ${min} répétitions.`
-          : `Tu as atteint ${max} répétitions partout : on monte à ${amount(next)} (ou au cran suivant), vise au moins ${min} répétitions.`,
+          ? `Tu as atteint ${top} répétitions partout : on passe à ${amount(next)}, vise au moins ${min} répétitions.`
+          : `Tu as atteint ${top} répétitions partout : on monte à ${amount(next)}${load?.step ? '' : ' (ou au cran suivant)'}, vise au moins ${min} répétitions.`,
       }
     }
     return {
       kind: 'hold',
       weightKg,
-      reps: each(() => max),
-      message: `Même charge : refais ${max} répétitions partout, et on monte la prochaine fois.`,
+      reps: each(() => top),
+      message: `Même charge : refais ${top} répétitions partout, et on monte la prochaine fois.`,
     }
   }
 
@@ -249,32 +265,22 @@ export function prescribe(
   return {
     kind: 'hold',
     weightKg,
-    reps: each((i) => Math.min(max, Math.max(min, lastReps(i) + 1))),
-    message: `Même charge, une répétition de plus par série si tu peux. À ${max} partout, on monte.`,
+    reps: each((i) => Math.min(top, Math.max(min, lastReps(i) + 1))),
+    message:
+      top > max
+        ? `Le cran suivant est loin : gagne d’abord des répétitions. À ${top} partout, on monte.`
+        : `Même charge, une répétition de plus par série si tu peux. À ${max} partout, on monte.`,
   }
 }
 
 /** Valeurs préremplies de la prochaine série : l'objectif, ou ce qui vient d'être fait si on s'en est écarté. */
-export function suggestSet(exercise: Exercise, entry: ExerciseLog, target: Target): { weightKg?: number; reps: number } {
+export function suggestSet(entry: ExerciseLog, target: Target): { weightKg?: number; reps: number } {
   const position = entry.done.length
   const planned = target.reps[Math.min(position, target.reps.length - 1)]
   const previous = entry.done.at(-1)
   if (!previous) return { weightKg: target.weightKg, reps: planned }
-  if (target.kind === 'calibration' && usesWeight(exercise)) {
-    return { weightKg: calibrate(exercise, entry.range, previous), reps: entry.range[0] }
-  }
   const onTarget = previous.weightKg === target.weightKg && previous.reps === target.reps[position - 1]
   return { weightKg: previous.weightKg, reps: onTarget ? planned : previous.reps }
-}
-
-/** Note le ressenti de la dernière série, pendant le calibrage. */
-export function rateLastSet(workout: Workout, index: number, feeling: Feeling): Workout {
-  return {
-    ...workout,
-    exercises: workout.exercises.map((entry, i) =>
-      i === index ? { ...entry, done: entry.done.map((set, j) => (j === entry.done.length - 1 ? { ...set, feeling } : set)) } : entry,
-    ),
-  }
 }
 
 /** Exercices dont la charge montera la prochaine fois, une fois cette séance terminée. */
@@ -282,14 +288,15 @@ export function nextIncreases(
   workout: Workout,
   previous: Workout[],
   library: Map<string, Exercise>,
+  loads: Load[] = [],
 ): { exerciseId: string; target: Target }[] {
   if (workout.deload) return []
-  const sessions = [...previous, { ...workout, endedAt: workout.startedAt }]
+  const sessions = [...previous, { ...workout, endedAt: workout.endedAt ?? Infinity }]
   return workout.exercises
     .filter((entry) => entry.done.length > 0)
     .map((entry) => ({
       exerciseId: entry.exerciseId,
-      target: prescribe(library.get(entry.exerciseId)!, entry, { sessions, date: workout.date }),
+      target: prescribe(library.get(entry.exerciseId)!, entry, { sessions, date: workout.date, loads }),
     }))
     .filter(({ target }) => target.kind === 'increase')
 }

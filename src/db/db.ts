@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Load } from '../engines/loads'
 import type { MealDay } from '../engines/mealDay'
 import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
@@ -49,6 +50,7 @@ export class AppDatabase extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   measures!: EntityTable<Measure, 'id'>
   weeklyMenus!: EntityTable<WeeklyMenu, 'id'>
+  loads!: EntityTable<Load, 'id'>
   pantry!: EntityTable<PantryItem, 'id'>
   mealDays!: EntityTable<MealDayRow, 'id'>
   xpLog!: EntityTable<XpEntry, 'id'>
@@ -77,6 +79,7 @@ export class AppDatabase extends Dexie {
       await menus.bulkAdd(converted)
     })
     this.version(4).stores({ mealDays: 'id' })
+    this.version(5).stores({ loads: 'id' })
   }
 }
 

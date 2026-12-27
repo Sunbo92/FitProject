@@ -7,6 +7,8 @@ export interface ScreenProps {
   /** Démarre une séance (ou rouvre celle en cours). */
   onStart: (template: SessionTemplate, express: boolean) => void
   onResume: () => void
+  /** Ouvre la séance de calibrage. */
+  onCalibrate: () => void
   /** Niveau, quêtes et succès ; `undefined` pendant la lecture. */
   gameState: GameState | undefined
 }

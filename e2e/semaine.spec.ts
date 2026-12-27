@@ -15,9 +15,11 @@ async function train(page: Page) {
   const ready = button(page, 'Je suis en place')
   const validate = button(page, /^Valider la série/)
   const answer = button(page, /Correct/)
+  const find = button(page, 'Trouver ma charge')
+  const keep = button(page, 'Garder et continuer')
   const cardio = button(page, 'Cardio fait')
   const finish = button(page, 'Terminer la séance')
-  const any = ready.or(validate).or(answer).or(cardio).or(finish)
+  const any = ready.or(find).or(keep).or(validate).or(answer).or(cardio).or(finish)
   while (!(await finish.isVisible())) {
     const before = await page.locator('main').innerText()
     await any.first().click()

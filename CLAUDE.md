@@ -11,6 +11,7 @@
 - Pendant une séance, toute action utile tient dans `.dock`, en bas, sous le pouce.
 - XP, niveau et succès se calculent depuis les séances, mesures et quêtes (`src/engines/game.ts`) : ne jamais les stocker. `xpLog` reste vide.
 - La sauvegarde (export/import) doit inclure toutes les tables Dexie, dont `quests` et `achievements`. Une `version()` qui convertit des données doit aussi convertir les fichiers importés plus anciens (`src/db/backup.ts`).
+- Charges de départ et crans des machines : table `loads` (`src/engines/loads.ts`). La séance de calibrage n'est pas une séance enregistrée ; on n'y teste jamais un vrai maximum.
 - Les chronos se calculent depuis l'heure de départ (iOS met la page en veille).
 - iOS garde l'app ouverte plusieurs jours : le jour courant se suit dans `App` (`useToday`) ; un `useLiveQuery` qui dépend de la date la met dans ses dépendances.
 - Le poids actuel vient de `latestWeight` (`src/db/tracking.ts`), jamais directement de `profile.weightKg`.

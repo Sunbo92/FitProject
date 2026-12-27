@@ -18,7 +18,7 @@ export interface SetLog {
   reps: number
   /** Heure de validation (ms). */
   at: number
-  /** Demandé après chaque série tant qu'on cherche la charge de départ. */
+  /** Réponse donnée pendant la recherche de la charge de départ. */
   feeling?: Feeling
 }
 
@@ -163,6 +163,7 @@ export function replaceExercise(workout: Workout, index: number, exercise: Exerc
 /** Ce qui a été fait sur un exercice lors d'une séance terminée. */
 export interface Performance {
   date: string
+  endedAt: number
   sets: SetLog[]
   /** Nombre de séries prévues. */
   planned: number
@@ -181,6 +182,7 @@ export function performances(sessions: Workout[], exerciseId: string): Performan
       const entries = session.exercises.filter((e) => e.exerciseId === exerciseId && e.done.length > 0)
       return {
         date: session.date,
+        endedAt: session.endedAt!,
         deload: session.deload,
         sets: entries.flatMap((e) => e.done),
         planned: entries.reduce((total, e) => total + e.sets, 0),

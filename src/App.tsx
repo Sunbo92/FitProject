@@ -8,6 +8,7 @@ import { useToday } from './components/useToday'
 import { db } from './db/db'
 import { activeSession, startSession } from './db/workout'
 import type { SessionTemplate } from './engines/program'
+import { Calibration } from './screens/Calibration'
 import { Meals } from './screens/Meals'
 import { Profile } from './screens/Profile'
 import { Program } from './screens/Program'
@@ -33,6 +34,7 @@ export function App() {
   const [tab, setTab] = useState<TabId>('today')
   const [questionnaire, setQuestionnaire] = useState(false)
   const [workout, setWorkout] = useState(false)
+  const [calibration, setCalibration] = useState(false)
   /** Séance boss qu'on vient de terminer : son bilan de bloc s'affiche. */
   const [blockEnd, setBlockEnd] = useState<number | null>(null)
   const plan = usePlan()
@@ -58,6 +60,20 @@ export function App() {
           onBlockEnd={setBlockEnd}
           onClose={() => {
             setWorkout(false)
+            setTab('today')
+            window.scrollTo(0, 0)
+          }}
+        />
+      </main>
+    )
+  }
+
+  if (calibration) {
+    return (
+      <main className="fullscreen">
+        <Calibration
+          onClose={() => {
+            setCalibration(false)
             setTab('today')
             window.scrollTo(0, 0)
           }}
@@ -102,6 +118,7 @@ export function App() {
           onQuestionnaire={() => setQuestionnaire(true)}
           onStart={(template, express) => void start(template, express)}
           onResume={() => setWorkout(true)}
+          onCalibrate={() => setCalibration(true)}
           gameState={gameState}
         />
       </main>
