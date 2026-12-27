@@ -1,7 +1,7 @@
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { addDays } from '../engines/dates'
 import { sameTraining, type Profile } from '../engines/profile'
-import { generateCalendar, generateProgram, isGuidedPhase } from '../engines/program'
+import { generateCalendar, generateProgram, isGuidedPhase, needsSpotter } from '../engines/program'
 import type { AppDatabase, PlannedSession, Program } from './db'
 
 export const PROFILE_ID = 1
@@ -56,5 +56,19 @@ export async function createProgram(db: AppDatabase, profile: Profile, today: st
     await db.plannedSessions.bulkAdd(
       generateCalendar(program, profile.trainingDays).map((entry) => ({ ...entry, programId })),
     )
+  })
+}
+
+/**
+ * Remplace le contenu des séances types qui demandaient un pareur. Le calendrier, les réponses
+ * et les séances faites ne bougent pas : les séances prévues désignent leur séance type par sa clé.
+ */
+export async function removeSpotterExercises(db: AppDatabase): Promise<void> {
+  await db.transaction('rw', [db.profile, db.programs], async () => {
+    const profile = await db.profile.get(PROFILE_ID)
+    const program = await db.programs.orderBy('id').last()
+    if (!profile || !program || !needsSpotter(program, EXERCISE_BY_ID)) return
+    const { templates } = generateProgram(profile, EXERCISE_BY_ID, program.startDate, program.guided)
+    await db.programs.update(program.id, { templates })
   })
 }
