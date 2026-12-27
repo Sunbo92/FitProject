@@ -80,7 +80,16 @@ export function isAllowed(recipe: Recipe, ingredients: Record<string, Ingredient
   return recipe.ingredients.every(({ id }) => !excluded.includes(ingredients[id].food ?? ''))
 }
 
+/** Quantité mesurable en cuisine : à la demi-pièce, ou au gramme près (5 g au-delà de 50 g). */
+export function cookingQuantity(qty: number, unit: string): number {
+  const step = unit === 'piece' ? 0.5 : qty >= 50 ? 5 : 1
+  return Math.max(step, Math.round(qty / step) * step)
+}
+
 export function formatQuantity(qty: number, unit: string): string {
+  if (unit !== 'piece' && qty >= 1000) {
+    return `${(Math.round(qty / 10) / 100).toLocaleString('fr-FR')} ${unit === 'g' ? 'kg' : 'l'}`
+  }
   const value = (Math.round(qty * 10) / 10).toLocaleString('fr-FR')
   return unit === 'piece' ? value : `${value} ${unit}`
 }

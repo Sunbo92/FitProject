@@ -1,12 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db/db'
-import { activityFor, dailyNeeds } from '../engines/nutrition'
 import type { Profile } from '../engines/profile'
 import { Card } from './Screen'
+import { useNeeds } from './useNeeds'
 
 export function NeedsCard({ profile, onQuestionnaire }: { profile: Profile | null; onQuestionnaire: () => void }) {
-  // La dernière pesée fait foi, sinon le poids donné au questionnaire.
-  const weighed = useLiveQuery(async () => (await db.measures.orderBy('date').reverse().filter((m) => m.weightKg !== undefined).first())?.weightKg ?? null, [])
+  const needs = useNeeds(profile)
 
   if (!profile) {
     return (
@@ -16,16 +13,8 @@ export function NeedsCard({ profile, onQuestionnaire }: { profile: Profile | nul
       </Card>
     )
   }
-  if (weighed === undefined) return null
+  if (!needs) return null
 
-  const needs = dailyNeeds({
-    sex: profile.sex,
-    age: new Date().getFullYear() - profile.birthYear,
-    heightCm: profile.heightCm,
-    weightKg: weighed ?? profile.weightKg,
-    activity: activityFor(profile.trainingDays.length),
-    goal: profile.goal,
-  })
   return (
     <Card title="Tes besoins par jour">
       <div className="needs">

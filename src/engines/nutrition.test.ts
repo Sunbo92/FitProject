@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ingredients from '../data/ingredients.json'
 import recipes from '../data/recipes.json'
 import { FOODS } from './profile'
-import { activityFor, basalMetabolism, dailyNeeds, formatQuantity, isAllowed, recipeNutrition, type Body, type Ingredient, type Recipe } from './nutrition'
+import { activityFor, basalMetabolism, cookingQuantity, dailyNeeds, formatQuantity, isAllowed, recipeNutrition, type Body, type Ingredient, type Recipe } from './nutrition'
 
 const table: Record<string, Ingredient> = ingredients
 const all: Recipe[] = recipes
@@ -76,8 +76,15 @@ describe('aliments exclus', () => {
 })
 
 describe('quantités', () => {
+  it('s’arrondissent à ce qui se mesure en cuisine', () => {
+    expect([[6.75, 'piece'], [2.25, 'piece'], [337.5, 'g'], [11.25, 'ml'], [0.3, 'g']].map(([qty, unit]) => cookingQuantity(qty as number, unit as string)))
+      .toEqual([7, 2.5, 340, 11, 1])
+  })
+
   it('s’écrivent à la française', () => {
     expect(formatQuantity(1.5, 'piece')).toBe('1,5')
     expect(formatQuantity(120, 'g')).toBe('120 g')
+    expect(formatQuantity(1350, 'g')).toBe('1,35 kg')
+    expect(formatQuantity(1800, 'ml')).toBe('1,8 l')
   })
 })
