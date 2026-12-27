@@ -24,10 +24,11 @@ interface Props {
 }
 
 function Attendance({ sessions, today, goal, weeks: played = [] }: Props) {
-  const weeks = attendance(sessions, today).map((week) => ({
-    ...week,
-    target: week.start === weekStart(today) ? goal : (played.find(({ start }) => start === week.start)?.target ?? goal),
-  }))
+  const weeks = attendance(sessions, today).map((week) => {
+    const known = played.find(({ start }) => start === week.start)
+    // Les séances de calibrage comptent aussi : le jeu les connaît.
+    return { ...week, done: known?.done ?? week.done, target: week.start === weekStart(today) ? goal : (known?.target ?? goal) }
+  })
   const current = weeks.at(-1)?.done ?? 0
   const top = Math.max(1, ...weeks.map((w) => Math.max(w.done, w.target ?? 0)))
   return (

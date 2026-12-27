@@ -17,7 +17,7 @@ import type { ScreenProps } from './types'
 export function Profile({ onQuestionnaire, onCalibrate }: ScreenProps) {
   const plan = usePlan()
   const [loads, setLoads] = useState(false)
-  if (loads && plan) return <LoadsPage plan={plan} onCalibrate={onCalibrate} onBack={() => setLoads(false)} />
+  if (loads && plan) return <LoadsPage plan={plan} onCalibrate={() => onCalibrate()} onBack={() => setLoads(false)} />
   return (
     <Screen title="Profil">
       <Card title="Mes réponses">
@@ -38,7 +38,7 @@ export function Profile({ onQuestionnaire, onCalibrate }: ScreenProps) {
           <p>Tes poids sur chaque exercice. Tu ne sais pas quoi mettre ? Je te guide, à la salle comme à la maison.</p>
           <div className="split even">
             <button type="button" className="secondary" onClick={() => setLoads(true)}>Voir et corriger</button>
-            <button type="button" className="secondary" onClick={onCalibrate}>Calibrage</button>
+            <button type="button" className="secondary" onClick={() => onCalibrate()}>Calibrage</button>
           </div>
         </Card>
       )}

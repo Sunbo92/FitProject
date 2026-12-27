@@ -1,8 +1,7 @@
-import { addDays } from '../engines/dates'
-import type { Load } from '../engines/loads'
+import { isKnown, type Load } from '../engines/loads'
 import { weekStart } from '../engines/tracking'
 import type { AppDatabase } from './db'
-import { loadPlan, postponeSession } from './program'
+import { postponeSession } from './program'
 import { finishedSessions } from './workout'
 
 /** Complète ce que l'on sait d'un exercice. */
@@ -25,30 +24,29 @@ export async function saveGuesses(db: AppDatabase, guesses: { id: string; guessK
 }
 
 /**
- * Fin de la séance de calibrage : gain d'XP (une seule fois), et la séance prévue ce jour-là
- * (ou manquée) passe au jour choisi suivant.
+ * Fin d'une séance de calibrage : elle est cochée à la date du jour, ce qui n'a pas été trouvé passe
+ * à la suivante, et l'XP du calibrage est donnée une seule fois.
  */
-export async function finishCalibration(db: AppDatabase, today: string): Promise<void> {
-  const tables = [db.quests, db.plannedSessions, db.sessions, db.measures, db.profile, db.programs]
-  await db.transaction('rw', tables, async () => {
-    const period = weekStart(today)
+export async function finishCalibration(db: AppDatabase, today: string, sessionId?: number): Promise<void> {
+  await db.transaction('rw', [db.quests, db.plannedSessions, db.sessions, db.profile, db.loads], async () => {
     if ((await db.quests.where('type').equals('calibrage').count()) === 0) {
-      await db.quests.add({ type: 'calibrage', target: 1, period, status: 'done' })
+      await db.quests.add({ type: 'calibrage', target: 1, period: weekStart(today), status: 'done' })
     }
-    // Deux passages : une séance manquée reprend d'abord aujourd'hui, puis cède la place.
-    for (let pass = 0; pass < 2; pass++) {
-      const plan = await loadPlan(db, today)
-      const due = plan?.missed[0] ?? plan?.upcoming[0]
-      if (due && due.date <= today) await postponeSession(db, due.id, today)
+    const session = sessionId === undefined ? undefined : await db.plannedSessions.get(sessionId)
+    if (!session?.calibration || session.status !== 'planned') return
+    await db.plannedSessions.update(session.id, { status: 'done', date: today })
+
+    const { exerciseIds, part } = session.calibration
+    const planned = (await db.plannedSessions.where('status').equals('planned').toArray()).filter((s) => s.programId === session.programId)
+    const following = planned.find((s) => s.calibration && s.calibration.part > part)
+    if (following?.calibration) {
+      const [loads, sessions] = [await db.loads.toArray(), await finishedSessions(db)]
+      const missing = exerciseIds.filter((id) => !isKnown(id, loads, sessions))
+      const calibration = { ...following.calibration, exerciseIds: [...new Set([...missing, ...following.calibration.exerciseIds])] }
+      await db.plannedSessions.update(following.id, { calibration })
     }
-    // L'objectif de la semaine suit : le calibrage a pris la place d'une séance.
-    const main = await db.quests.where('period').equals(period).filter((q) => q.type === 'semaine').first()
-    const plan = await loadPlan(db, today)
-    if (main && plan) {
-      const end = addDays(period, 6)
-      const done = (await finishedSessions(db)).filter((s) => s.date >= period && s.date <= end).length
-      const target = Math.max(1, done + plan.upcoming.filter((s) => s.date <= end).length)
-      if (target < main.target) await db.quests.update(main.id, { target })
-    }
+    // Calibrage rattrapé le jour d'une autre séance : celle-ci passe au jour choisi suivant.
+    const clash = planned.find((s) => s.date === today)
+    if (clash) await postponeSession(db, clash.id, today)
   })
 }

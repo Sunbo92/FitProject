@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Profile } from '../engines/profile'
 import { logSet } from '../engines/workout'
 import { AppDatabase } from './db'
-import { createProgram, loadPlan, saveProfile } from './program'
+import { createProgram, loadPlan, saveProfile, skipCalibration } from './program'
 import { activeSession, discardSession, finishSession, startSession, updateSession } from './workout'
 
 const MONDAY = '2001-01-01'
@@ -13,11 +13,17 @@ const profile: Profile = {
   equipment: ['machine', 'cardio'], constraints: [], food: { servings: 1, excluded: [] },
 }
 
+/** Programme sans séances de calibrage : elles ont leurs propres tests. */
+async function saveWithoutCalibration(...args: Parameters<typeof saveProfile>) {
+  await saveProfile(...args)
+  await skipCalibration(args[0])
+}
+
 describe('séance enregistrée', () => {
   let db: AppDatabase
   beforeEach(async () => {
     db = new AppDatabase('test-seance')
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
   })
   afterEach(() => db.delete())
 
@@ -43,7 +49,7 @@ describe('séance enregistrée', () => {
     const id = await startSession(db, template, MONDAY, 0)
     expect((await db.sessions.get(id))!.exercises.map((e) => e.restSeconds)).toEqual(template.exercises.map((e) => e.restSeconds - 30))
     // Le questionnaire ne l'efface pas.
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     expect((await db.profile.get(1))!.restAdjust).toBe(-30)
   })
 
@@ -51,6 +57,7 @@ describe('séance enregistrée', () => {
     const plan = (await loadPlan(db, MONDAY))!
     const id = await startSession(db, plan.program.templates[0], MONDAY, 0)
     await createProgram(db, profile, MONDAY, MONDAY)
+    await skipCalibration(db)
     expect((await db.programs.toArray()).at(-1)!.guided).toBe(true)
     await discardSession(db, id)
     expect((await loadPlan(db, MONDAY))!.upcoming).toHaveLength(16)

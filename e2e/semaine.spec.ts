@@ -49,6 +49,9 @@ test('une semaine d’usage : les jours passent, une séance manquée est rattra
 
   // Lundi : première séance.
   await button(page, "Aujourd'hui").click()
+  // Le calibrage a son propre test.
+  await page.getByRole('button', { name: 'Passer le calibrage' }).click()
+  await page.getByRole('button', { name: /^Toucher encore/ }).click()
   await train(page)
   await expect(page.getByText('Prochaine séance : mercredi 6 janvier, Corps entier B.')).toBeVisible()
   await button(page, 'Enregistrer').click()

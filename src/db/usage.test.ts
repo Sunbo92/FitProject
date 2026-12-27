@@ -11,6 +11,7 @@ import { logSet } from '../engines/workout'
 import { exportBackup, importBackup, readBackup } from './backup'
 import { AppDatabase } from './db'
 import { loadGame, markReportRead, syncQuests } from './game'
+import { finishCalibration } from './loads'
 import { createMenu } from './menu'
 import { createProgram, loadPlan, postponeSession, saveProfile } from './program'
 import { saveMeasure } from './tracking'
@@ -58,7 +59,12 @@ async function simulate(db: AppDatabase, seed: number) {
     }
     const due = plan.missed[0] ?? plan.upcoming[0]
     const wants = due.date <= today ? draw(10) < 6 : draw(12) === 0
-    if (wants) {
+    if (wants && due.calibration) {
+      const before = computeGame(await game())
+      await finishCalibration(db, today, due.id)
+      expect((await db.plannedSessions.get(due.id))!).toMatchObject({ status: 'done', date: today })
+      expect(computeGame(await loadGame(db, today)).weeks.at(-1)!.done).toBe((before.weeks.at(-1)?.start === addDays(today, -weekday(today)) ? before.weeks.at(-1)!.done : 0) + 1)
+    } else if (wants) {
       const before = await game()
       const now = Date.parse(today)
       const express = draw(5) === 0

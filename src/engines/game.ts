@@ -31,6 +31,8 @@ export interface GameData {
   library: Map<string, Exercise>
   /** Charges de départ et crans des machines. */
   loads?: Load[]
+  /** Jours des séances de calibrage faites : elles comptent dans la semaine, sans XP de séance. */
+  calibrations?: string[]
 }
 
 /** Passer du niveau n au suivant. */
@@ -113,9 +115,9 @@ export const bossBeaten = (report: SessionReport) => Boolean(report.session.boss
 export interface Week { start: string; done: number; target: number; success: boolean; joker: boolean }
 
 /** De la première semaine avec une séance à celle en cours. */
-export function gameWeeks(reports: SessionReport[], quests: QuestInfo[], weeklyGoal: number, today: string): Week[] {
-  if (reports.length === 0) return []
-  const starts = reports.map((r) => weekStart(r.session.date))
+export function gameWeeks(reports: SessionReport[], quests: QuestInfo[], weeklyGoal: number, today: string, calibrations: string[] = []): Week[] {
+  const starts = [...reports.map((r) => r.session.date), ...calibrations].map(weekStart)
+  if (starts.length === 0) return []
   const targets = new Map(quests.filter((q) => q.type === 'semaine').map((q) => [q.period, q.target]))
   const weeks: Week[] = []
   const jokers = new Set<string>()
@@ -149,12 +151,12 @@ export function streakOf(weeks: Week[], today: string): Streak {
 
 export interface QuestState { quest: QuestInfo; value: number; done: boolean }
 
-export function questState(quest: QuestInfo, reports: SessionReport[], measures: GameData['measures']): QuestState {
+export function questState(quest: QuestInfo, reports: SessionReport[], measures: GameData['measures'], calibrations: string[] = []): QuestState {
   const inWeek = (date: string) => weekStart(date) === quest.period
   const week = reports.filter((r) => inWeek(r.session.date))
   let value = 0
   if (quest.status === 'done') value = quest.target
-  else if (quest.type === 'semaine') value = week.length
+  else if (quest.type === 'semaine') value = week.length + calibrations.filter(inWeek).length
   else if (quest.type === 'mieux') value = week.some((r) => r.better.includes(quest.exerciseId!)) ? 1 : 0
   else if (quest.type === 'cardio') value = week.reduce((total, r) => total + cardioMinutes(r.session), 0)
   else if (quest.type === 'mensurations') value = measures.some((m) => inWeek(m.date) && m.waistCm !== undefined) ? 1 : 0
@@ -252,9 +254,9 @@ export interface Game extends Level {
   achievements: string[]
 }
 
-export function computeGame({ sessions, quests, measures, menus, mealDays, today, weeklyGoal, library, loads }: GameData): Game {
+export function computeGame({ sessions, quests, measures, menus, mealDays, today, weeklyGoal, library, loads, calibrations }: GameData): Game {
   const reports = sessionReports(sessions, library, loads)
-  const weeks = gameWeeks(reports, quests, weeklyGoal, today)
+  const weeks = gameWeeks(reports, quests, weeklyGoal, today, calibrations)
   const streak = streakOf(weeks, today)
   const states = quests.filter((q) => q.type !== 'semaine').map((q) => questState(q, reports, measures))
   const weighed = measures.filter((m) => m.weightKg !== undefined).toSorted((a, b) => a.date.localeCompare(b.date))
@@ -288,7 +290,7 @@ export function computeGame({ sessions, quests, measures, menus, mealDays, today
     quests: quests
       .filter((q) => q.period === weekStart(today) && q.type !== 'bilan')
       .toSorted((a, b) => Number(b.type === 'semaine') - Number(a.type === 'semaine'))
-      .map((q) => questState(q, reports, measures)),
+      .map((q) => questState(q, reports, measures, calibrations)),
     strength,
     attributes: {
       force: gauge((strength ?? 100) - 100, STEPS.force),

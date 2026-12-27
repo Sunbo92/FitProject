@@ -11,7 +11,7 @@ import { logSet } from '../engines/workout'
 import { AppDatabase } from './db'
 import { loadGame, markReportRead, syncQuests } from './game'
 import { createMenu } from './menu'
-import { createProgram, loadPlan, saveProfile } from './program'
+import { loadPlan, saveProfile, skipCalibration } from './program'
 import { saveMeasure } from './tracking'
 import { activeSession, finishedSessions, finishSession, startSession, updateSession } from './workout'
 
@@ -20,6 +20,12 @@ const profile: Profile = {
   id: 1, sex: 'femme', birthYear: 1970, heightCm: 170, weightKg: 70,
   goal: 'perte', why: 'monter les escaliers', target: '', trainingDays: [0, 2, 4], sessionMinutes: 60,
   equipment: ['machine', 'poulie', 'halteres', 'cardio'], constraints: [], food: { servings: 1, excluded: [] },
+}
+
+/** Programme sans séances de calibrage : elles ont leurs propres tests. */
+async function saveWithoutCalibration(...args: Parameters<typeof saveProfile>) {
+  await saveProfile(...args)
+  await skipCalibration(args[0])
 }
 
 let db: AppDatabase
@@ -54,7 +60,7 @@ async function train(today: string) {
 
 describe('quêtes enregistrées', () => {
   it('ne demandent pas de faire mieux au retour d’une longue absence', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await train(MONDAY)
     await train('2001-01-03')
     await syncQuests(db, '2001-01-08')
@@ -67,7 +73,7 @@ describe('quêtes enregistrées', () => {
   it('se créent une seule fois par semaine, même en cas d’appels simultanés', async () => {
     await syncQuests(db, MONDAY)
     expect(await db.quests.count()).toBe(0)
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await Promise.all([syncQuests(db, MONDAY), syncQuests(db, MONDAY)])
     const quests = await db.quests.toArray()
     expect(quests.map((q) => q.type).filter((t) => t === 'semaine')).toHaveLength(1)
@@ -76,9 +82,9 @@ describe('quêtes enregistrées', () => {
   })
 
   it('l’objectif suit un nouveau programme, et reste figé ensuite', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await syncQuests(db, MONDAY)
-    await createProgram(db, { ...profile, trainingDays: [0, 3] }, MONDAY, MONDAY)
+    await saveProfile(db, { ...profile, trainingDays: [0, 3] }, MONDAY)
     await syncQuests(db, MONDAY)
     expect(await mainQuest(MONDAY)).toMatchObject({ target: 2 })
     await syncQuests(db, '2001-01-05')
@@ -86,7 +92,7 @@ describe('quêtes enregistrées', () => {
   })
 
   it('un menu créé valide sa quête', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await db.quests.bulkAdd([{ type: 'menu', target: 1, period: MONDAY, status: 'active' }])
     await syncQuests(db, MONDAY)
     expect((await db.quests.where('type').equals('menu').first())!.status).toBe('active')
@@ -102,9 +108,9 @@ describe('quêtes enregistrées', () => {
   })
 
   it('le ton du coach survit à une modification du questionnaire', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     await db.profile.update(1, { tone: 'exigeant' })
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     expect((await db.profile.get(1))!.tone).toBe('exigeant')
   })
 })
@@ -112,7 +118,7 @@ describe('quêtes enregistrées', () => {
 describe('historique simulé de 8 semaines', () => {
   // Une séance manquée puis rattrapée décale la fin du programme au lundi de la 9e semaine.
   it('déclenche les bons messages, jalons, boss et bilans', async () => {
-    await saveProfile(db, profile, MONDAY)
+    await saveWithoutCalibration(db, profile, MONDAY)
     const messages = new Map<string, MessageKind>()
     const levels: number[] = []
     const reports: string[] = []

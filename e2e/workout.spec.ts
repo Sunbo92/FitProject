@@ -13,6 +13,9 @@ async function createProgram(page: Page) {
   for (let step = 0; step < 4; step++) await next()
   await page.getByRole('button', { name: 'Créer mon programme' }).click()
   await page.getByRole('button', { name: "Aujourd'hui" }).click()
+  // Le calibrage a son propre test.
+  await page.getByRole('button', { name: 'Passer le calibrage' }).click()
+  await page.getByRole('button', { name: /^Toucher encore/ }).click()
 }
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name })

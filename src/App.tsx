@@ -34,7 +34,7 @@ export function App() {
   const [tab, setTab] = useState<TabId>('today')
   const [questionnaire, setQuestionnaire] = useState(false)
   const [workout, setWorkout] = useState(false)
-  const [calibration, setCalibration] = useState(false)
+  const [calibration, setCalibration] = useState<{ sessionId?: number }>()
   /** Séance boss qu'on vient de terminer : son bilan de bloc s'affiche. */
   const [blockEnd, setBlockEnd] = useState<number | null>(null)
   const plan = usePlan()
@@ -72,8 +72,9 @@ export function App() {
     return (
       <main className="fullscreen">
         <Calibration
+          sessionId={calibration.sessionId}
           onClose={() => {
-            setCalibration(false)
+            setCalibration(undefined)
             setTab('today')
             window.scrollTo(0, 0)
           }}
@@ -118,7 +119,7 @@ export function App() {
           onQuestionnaire={() => setQuestionnaire(true)}
           onStart={(template, express) => void start(template, express)}
           onResume={() => setWorkout(true)}
-          onCalibrate={() => setCalibration(true)}
+          onCalibrate={(sessionId) => setCalibration({ sessionId })}
           gameState={gameState}
         />
       </main>

@@ -15,6 +15,9 @@ async function createProgram(page: Page) {
   for (let step = 0; step < 4; step++) await next()
   await button(page, 'Créer mon programme').click()
   await button(page, "Aujourd'hui").click()
+  // Le calibrage a son propre test.
+  await page.getByRole('button', { name: 'Passer le calibrage' }).click()
+  await page.getByRole('button', { name: /^Toucher encore/ }).click()
 }
 
 test('une séance rapporte de l’XP, un succès et fait avancer la quête', async ({ page }) => {

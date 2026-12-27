@@ -32,7 +32,7 @@ test('répondre au questionnaire crée un programme adapté, conservé après re
   await page.getByRole('button', { name: /Hip thrust à la machine/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Hip thrust à la machine' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Voir la séance' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Commencer le calibrage' })).toBeVisible()
   await expect(page.getByText('Monter les escaliers sans souffler')).toBeVisible()
 })
 

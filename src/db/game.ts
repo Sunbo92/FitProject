@@ -16,8 +16,12 @@ const DEFAULT_GOAL = 2
 /** Tour de taille à reprendre après ce délai. */
 const WAIST_DAYS = 28
 
+/** Jours où une séance de calibrage a été faite. */
+const calibrationDates = async (db: AppDatabase) =>
+  (await db.plannedSessions.filter((s) => s.calibration !== undefined && s.status === 'done').toArray()).map((s) => s.date)
+
 export async function loadGame(db: AppDatabase, today: string): Promise<GameData & { celebrated: string[] }> {
-  const [sessions, quests, measures, menus, mealDays, profile, celebrated, loads] = await Promise.all([
+  const [sessions, quests, measures, menus, mealDays, profile, celebrated, loads, calibrations] = await Promise.all([
     finishedSessions(db),
     db.quests.toArray(),
     db.measures.toArray(),
@@ -26,8 +30,9 @@ export async function loadGame(db: AppDatabase, today: string): Promise<GameData
     db.profile.toCollection().first(),
     db.achievements.toCollection().primaryKeys(),
     db.loads.toArray(),
+    calibrationDates(db),
   ])
-  return { sessions, quests, measures, menus, mealDays, today, weeklyGoal: profile?.trainingDays.length ?? DEFAULT_GOAL, library: EXERCISE_BY_ID, celebrated, loads }
+  return { sessions, quests, measures, menus, mealDays, today, weeklyGoal: profile?.trainingDays.length ?? DEFAULT_GOAL, library: EXERCISE_BY_ID, celebrated, loads, calibrations }
 }
 
 type MenuState = 'none' | 'shopping' | 'ready'
@@ -64,7 +69,7 @@ export async function syncQuests(db: AppDatabase, today: string): Promise<void> 
     const main = quests.find((q) => q.type === 'semaine')
     if (main?.programId === program.id) return
     const sessions = await finishedSessions(db)
-    const done = sessions.filter((s) => s.date >= period && s.date <= end).length
+    const done = [...sessions.map((s) => s.date), ...(await calibrationDates(db))].filter((date) => date >= period && date <= end).length
     const remaining = upcoming.filter((s) => s.date <= end)
     if (main) {
       // Nouveau programme en cours de semaine : l'objectif suit, sauf s'il est déjà atteint.

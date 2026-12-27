@@ -3,7 +3,7 @@ import { EXERCISE_BY_ID } from '../data/exercises'
 import { weekday } from './dates'
 import type { Constraint, Equipment } from './exercises'
 import { canTrainWith, GOALS, GYM_EQUIPMENT, SESSION_MINUTES, type Goal, type TrainingSettings } from './profile'
-import {
+import { calibrationParts,
   describeSets, estimateMinutes, fitSession, generateCalendar, generateProgram, isGuidedPhase, lacksRest, slotReason,
   type SessionTemplate,
 } from './program'
@@ -175,4 +175,15 @@ describe('séance raccourcie', () => {
       expect(fitSession(template, 60, EXERCISE_BY_ID)).toBe(template)
     }
   })
+})
+
+it('répartit le calibrage selon la durée des séances', () => {
+  const ids = Array.from({ length: 10 }, (_, i) => `e${i}`)
+  const sizes = (count: number, minutes: number) => calibrationParts(ids.slice(0, count), minutes).map((p) => p.exerciseIds.length)
+  expect(sizes(10, 60)).toEqual([10])
+  expect(sizes(10, 45)).toEqual([5, 5])
+  expect(sizes(7, 30)).toEqual([4, 3])
+  // Deux séances au plus : le reste se trouve pendant les séances normales.
+  expect(sizes(10, 25)).toEqual([4, 4])
+  expect(sizes(0, 60)).toEqual([])
 })

@@ -25,7 +25,7 @@ export interface CoachContext {
   measures: Measures
   library: Map<string, Exercise>
   /** Prochaine séance à faire ; une séance manquée passe avant celles à venir. */
-  next?: { date: string; name: string; deload: boolean; boss: boolean }
+  next?: { date: string; name: string; deload: boolean; boss: boolean; calibration?: boolean }
 }
 
 export type MessageKind =
@@ -78,6 +78,13 @@ export function coachMessage(context: CoachContext): CoachMessage {
   const isToday = next?.date === today
   const reason = why ? ` Ta raison de t’y mettre : ${why}` : ''
 
+  if (!last && next?.calibration) {
+    return say(
+      'debut',
+      'On commence par trouver tes poids, une machine à la fois et sans forcer. Rien à prouver : c’est moi qui m’adapte à toi.',
+      'D’abord, on règle tes charges. Essais légers, réponses honnêtes, et le programme démarre sur du solide.',
+    )
+  }
   if (!last) {
     return say(
       'debut',
@@ -178,7 +185,8 @@ export function weekReport(game: Game, measures: Measures, start: string, librar
   const end = addDays(start, 6)
 
   let highlight: string
-  if (reports.length === 0) highlight = 'Semaine sans séance. Rien n’est perdu : la prochaine relance tout.'
+  if (reports.length === 0 && week && week.done > 0) highlight = 'Tu as trouvé tes charges de départ : le programme peut commencer.'
+  else if (reports.length === 0) highlight = 'Semaine sans séance. Rien n’est perdu : la prochaine relance tout.'
   else if (goal === 'perte' && weightDelta !== undefined && weightDelta <= -0.2) highlight = `Tu as perdu ${formatNumber(-weightDelta)} kg depuis la pesée précédente.`
   else if (waistDelta !== undefined && waistDelta < 0) highlight = `Ton tour de taille a baissé de ${formatNumber(-waistDelta)} cm : la preuve que ça avance, quoi que dise la balance.`
   else if (records.length > 0) highlight = `Tu as battu un record sur « ${library.get(records[0])!.name} ».`
@@ -187,7 +195,7 @@ export function weekReport(game: Game, measures: Measures, start: string, librar
 
   return {
     start,
-    sessions: reports.length,
+    sessions: week?.done ?? reports.length,
     target: week?.target ?? 0,
     success: week?.success ?? false,
     joker: week?.joker ?? false,
