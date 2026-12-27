@@ -1,11 +1,29 @@
-import { Card, Screen } from '../components/Screen'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { BodyProgress } from '../components/BodyProgress'
+import { ExerciseProgress } from '../components/ExerciseProgress'
+import { Choices } from '../components/form'
+import { Screen } from '../components/Screen'
+import { SessionHistory } from '../components/SessionHistory'
+import { usePlan } from '../components/usePlan'
+import { db } from '../db/db'
+import { finishedSessions } from '../db/workout'
+import { toIsoDate } from '../engines/dates'
+
+const VIEWS = [['sessions', 'Séances'], ['exercises', 'Exercices'], ['body', 'Corps']] as const
 
 export function Progress() {
+  const [view, setView] = useState<(typeof VIEWS)[number][0]>('sessions')
+  const plan = usePlan()
+  const sessions = useLiveQuery(() => finishedSessions(db))
+  const measures = useLiveQuery(() => db.measures.toArray())
+  const today = toIsoDate(new Date())
   return (
     <Screen title="Progression">
-      <Card title="Bientôt ici">
-        <p>Tes charges, tes records et ton assiduité.</p>
-      </Card>
+      <Choices label="Affichage" options={VIEWS} selected={[view]} onToggle={setView} />
+      {sessions && view === 'sessions' && <SessionHistory sessions={sessions} today={today} goal={plan?.profile.trainingDays.length} />}
+      {sessions && view === 'exercises' && <ExerciseProgress sessions={sessions} />}
+      {measures && view === 'body' && <BodyProgress measures={measures} today={today} />}
     </Screen>
   )
 }
