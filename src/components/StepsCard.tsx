@@ -7,6 +7,8 @@ import { XpBar } from './game'
 import { Field } from './form'
 import { Card } from './Screen'
 
+const NO_STEPS_YET = 'Pas encore de pas aujourd’hui ? Le raccourci ne copie alors rien : marche un peu et relance-le.'
+
 export function StepsCard({ today }: { today: string }) {
   const steps = useLiveQuery(async () => (await db.measures.where('date').equals(today).first())?.steps ?? 0, [today])
   const [typing, setTyping] = useState(false)
@@ -30,10 +32,15 @@ export function StepsCard({ today }: { today: string }) {
       text = await navigator.clipboard.readText()
     } catch {
       setTyping(true)
-      setMessage('Collage refusé. Colle le nombre dans le champ.')
+      setMessage(`Rien n’a été collé. Touche « Coller mes pas » puis la bulle « Coller », ou colle le nombre dans le champ. ${NO_STEPS_YET}`)
       return
     }
-    await save(text, 'Je ne trouve pas un nombre de pas. Lance d’abord ton raccourci.')
+    // Un total à zéro n'apprend rien : il n'écrase pas ce qui est déjà noté.
+    if (!text.trim() || readSteps(text) === 0) {
+      setMessage(`Il n’y a rien à coller. Lance ton raccourci, puis reviens ici. ${NO_STEPS_YET}`)
+      return
+    }
+    await save(text, `Ce que tu as copié n’est pas un nombre de pas. Lance ton raccourci, puis reviens ici. ${NO_STEPS_YET}`)
   }
 
   const submit = async (event: FormEvent) => {
