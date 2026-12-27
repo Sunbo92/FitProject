@@ -13,7 +13,6 @@ async function answer(page: Page) {
   await page.getByLabel('Poids').fill('70,5')
   await next(page)
   await page.getByRole('button', { name: 'Remise en forme' }).click()
-  await page.getByLabel('Pourquoi').fill('Monter les escaliers sans souffler')
   await next(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Tes séances' })).toBeVisible()
   await next(page)
@@ -33,7 +32,6 @@ test('répondre au questionnaire crée un programme adapté, conservé après re
   await expect(page.getByRole('heading', { level: 1, name: 'Hip thrust à la machine' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Commencer le calibrage' })).toBeVisible()
-  await expect(page.getByText('Monter les escaliers sans souffler')).toBeVisible()
 })
 
 test('modifier les jours recalcule le programme', async ({ page }) => {

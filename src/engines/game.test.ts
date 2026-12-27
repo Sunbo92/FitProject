@@ -152,10 +152,17 @@ describe('attributs et score de force', () => {
 })
 
 describe('jauge Nutrition', () => {
-  it('monte avec les menus, les courses et les habitudes cochées', () => {
+  it('part de zéro, même avec un menu créé, comme les autres attributs', () => {
+    const { attributes } = computeGame(data({ menus: [{ weekStart: MONDAY, bought: {} }] }))
+    for (const gauge of Object.values(attributes)) expect(gauge).toMatchObject({ level: 1, value: 0 })
+  })
+
+  it('monte avec les articles achetés, les repas et les habitudes', () => {
     const menus = [{ weekStart: MONDAY, bought: { riz: 300 } }]
-    expect(computeGame(data({ menus })).attributes.nutrition).toEqual({ level: 2, value: 0, max: 30 })
+    expect(computeGame(data({ menus })).attributes.nutrition).toEqual({ level: 1, value: 1, max: 30 })
+    const full = [{ weekStart: MONDAY, bought: Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`article-${i}`, 1])) }]
+    expect(computeGame(data({ menus: full })).attributes.nutrition.value).toBe(15)
     const mealDays = [{ habits: ['eau' as const, 'legumes' as const], dinnerDone: true }]
-    expect(computeGame(data({ menus, mealDays })).attributes.nutrition.value).toBe(3)
+    expect(computeGame(data({ menus, mealDays })).attributes.nutrition.value).toBe(4)
   })
 })

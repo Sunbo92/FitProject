@@ -31,7 +31,7 @@ export function HeroView({ game }: { game: Game }) {
       </Card>
       <Card title="Attributs">
         {(Object.keys(ATTRIBUTES) as AttributeId[]).map((id) => (
-          <GaugeRow key={id} label={ATTRIBUTES[id].label} gauge={game.attributes[id]} unit={ATTRIBUTES[id].unit} />
+          <GaugeRow key={id} label={ATTRIBUTES[id].label} gauge={game.attributes[id]} unit={ATTRIBUTES[id].unit} source={ATTRIBUTES[id].source} />
         ))}
       </Card>
       <Card title="Muscles">

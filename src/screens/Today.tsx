@@ -218,12 +218,6 @@ export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameSta
       {gameState && plan && <QuestBoard state={gameState} />}
       {plan && <StepsCard today={today} />}
       <BackupReminder />
-      {plan && (plan.profile.why || plan.profile.target) && (
-        <Card title="Ton pourquoi" icon="coeur">
-          {plan.profile.why && <p>{plan.profile.why}</p>}
-          {plan.profile.target && <p>Dans 12 semaines : {plan.profile.target}</p>}
-        </Card>
-      )}
     </>
   )
 }

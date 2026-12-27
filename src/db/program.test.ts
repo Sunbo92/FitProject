@@ -9,7 +9,7 @@ import { finishSession, startSession } from './workout'
 const MONDAY = '2001-01-01'
 const profile: Profile = {
   id: 1, sex: 'femme', birthYear: 1970, heightCm: 170, weightKg: 70,
-  goal: 'forme', why: '', target: '', trainingDays: [0, 3], sessionMinutes: 60,
+  goal: 'forme', trainingDays: [0, 3], sessionMinutes: 60,
   equipment: ['machine', 'cardio'], constraints: [], food: { servings: 1, excluded: [] },
 }
 

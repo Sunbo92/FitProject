@@ -60,10 +60,14 @@ export function examplePlates(plates: Plate[], excluded: string[], date: string,
     allowed[(((start + index) % allowed.length) + allowed.length) % allowed.length].text)
 }
 
-/** Un point par habitude cochée et par déjeuner ou dîner noté, pour ne pas pousser aux repas facultatifs ; un menu ou des courses en valent quinze. */
-export const MENU_POINTS = 15
+/** Un point par habitude cochée et par déjeuner ou dîner noté, pour ne pas pousser aux repas facultatifs. */
 export const mealPoints = (days: MealDay[]): number =>
   days.reduce((total, { habits, dinnerDone, meals = {} }) => {
     const logged = MAIN_SLOTS.filter((slot) => meals[slot] || (slot === 'diner' && dinnerDone)).length
     return total + habits.length + logged
   }, 0)
+
+/** Un point par article acheté, quinze au plus par menu : des courses complètes ne noient pas les repas. */
+const SHOPPING_POINTS = 15
+export const shoppingPoints = (menus: { bought: Record<string, number> }[]): number =>
+  menus.reduce((total, { bought }) => total + Math.min(SHOPPING_POINTS, Object.keys(bought).length), 0)

@@ -45,11 +45,12 @@ export function BodyProgress({ measures, today }: { measures: Measure[]; today: 
       )}
       <Card title="Mesures du jour">
         <form onSubmit={(event) => void submit(event)} noValidate>
-          {BODY_FIELDS.slice(0, more ? undefined : 2).map(({ key, label, unit }) => (
+          {BODY_FIELDS.slice(0, more ? undefined : 2).map(({ key, label, unit, ...field }) => (
             <Field
               key={key}
               label={label}
               unit={unit}
+              hint={'hint' in field ? field.hint : undefined}
               inputMode="decimal"
               value={typed[key] ?? ''}
               error={errors[key]}

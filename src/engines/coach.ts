@@ -21,7 +21,6 @@ export interface CoachContext {
   game: Game
   goal: Goal
   tone?: Tone
-  why: string
   measures: Measures
   library: Map<string, Exercise>
   /** Prochaine séance à faire ; une séance manquée passe avant celles à venir. */
@@ -71,12 +70,11 @@ export function isPlateau(measures: Measures, today: string): boolean {
 
 /** Un message par jour, choisi selon la situation. */
 export function coachMessage(context: CoachContext): CoachMessage {
-  const { today, game, goal, tone = 'bienveillant', why, measures, library, next } = context
+  const { today, game, goal, tone = 'bienveillant', measures, library, next } = context
   const say = (kind: MessageKind, kind1: string, firm: string): CoachMessage => ({ kind, text: tone === 'exigeant' ? firm : kind1 })
   const last = game.reports.at(-1)
   const since = last ? daysBetween(last.session.date, today) : 0
   const isToday = next?.date === today
-  const reason = why ? ` Ta raison de t’y mettre : ${why}` : ''
 
   if (!last && next?.calibration) {
     return say(
@@ -100,8 +98,8 @@ export function coachMessage(context: CoachContext): CoachMessage {
   if (since >= ABSENCE_DAYS) {
     return say(
       'retour',
-      `Content de te revoir. Ton niveau et ton XP sont intacts. Une séance express de 20 minutes suffit pour relancer la machine.${reason}`,
-      `On reprend. Rien n’est perdu, ni niveau ni XP. Aujourd’hui : 20 minutes en version express.${reason}`,
+      'Content de te revoir. Ton niveau et ton XP sont intacts. Une séance express de 20 minutes suffit pour relancer la machine.',
+      'On reprend. Rien n’est perdu, ni niveau ni XP. Aujourd’hui : 20 minutes en version express.',
     )
   }
   if (next && next.date < today) {
