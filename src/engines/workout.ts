@@ -51,7 +51,7 @@ export interface Workout {
   /** Repos en cours : heure de fin, pour rester juste après une mise en veille. */
   rest?: { endsAt: number; seconds: number }
   feeling?: Feeling
-  /** Lues sur la montre, facultatif. */
+  /** Lues sur une montre, pour qui en porte une. */
   calories?: number
 }
 
