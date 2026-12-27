@@ -1,8 +1,9 @@
 import type { SessionTemplate } from './program'
+import { STEP_GOAL, STEP_QUEST_DAYS } from './steps'
 
 // Quêtes de la semaine : une principale (les séances prévues) et deux secondaires selon la situation.
 
-export type QuestType = 'semaine' | 'mieux' | 'cardio' | 'mensurations' | 'courses' | 'menu' | 'bilan'
+export type QuestType = 'semaine' | 'mieux' | 'cardio' | 'mensurations' | 'courses' | 'menu' | 'pas' | 'bilan'
 
 export interface QuestInfo {
   type: QuestType
@@ -28,6 +29,7 @@ export const QUEST_XP: Record<QuestType, number> = {
   mensurations: 40,
   courses: 40,
   menu: 40,
+  pas: 40,
   bilan: 20,
 }
 
@@ -45,6 +47,8 @@ export function questTitle(quest: Pick<QuestInfo, 'type' | 'target' | 'exerciseI
       return 'Terminer la liste de courses'
     case 'menu':
       return 'Préparer un menu de la semaine'
+    case 'pas':
+      return `Faire ${STEP_GOAL.toLocaleString('fr-FR')} pas sur ${quest.target} jours`
     case 'bilan':
       return 'Lire le bilan de la semaine'
   }
@@ -61,12 +65,14 @@ export interface QuestSituation {
   menu: 'none' | 'shopping' | 'ready'
   /** Tour de taille non noté depuis 4 semaines. */
   waistDue: boolean
+  /** Des pas ont déjà été notés : sans cela la quête ne veut rien dire. */
+  stepsTracked: boolean
 }
 
 const WEEK_MS = 7 * 86_400_000
 
 /** Deux quêtes secondaires, toujours les mêmes pour une situation et une semaine données. */
-export function secondaryQuests({ period, remaining, lighter, trained, menu, waistDue }: QuestSituation): QuestInfo[] {
+export function secondaryQuests({ period, remaining, lighter, trained, menu, waistDue, stepsTracked }: QuestSituation): QuestInfo[] {
   const week = Math.floor(Date.parse(period) / WEEK_MS)
   const base = { target: 1, period, status: 'active' } as const
   const known = [...new Set(remaining.flatMap((t) => t.exercises.map((e) => e.exerciseId)))].filter((id) => trained.has(id))
@@ -78,6 +84,7 @@ export function secondaryQuests({ period, remaining, lighter, trained, menu, wai
     ...(menu === 'none' ? [{ ...base, type: 'menu' as const }] : []),
     ...(menu === 'shopping' ? [{ ...base, type: 'courses' as const }] : []),
     ...(waistDue ? [{ ...base, type: 'mensurations' as const }] : []),
+    ...(stepsTracked ? [{ ...base, type: 'pas' as const, target: STEP_QUEST_DAYS }] : []),
     ...(cardio > 0 ? [{ ...base, type: 'cardio' as const, target: cardio }] : []),
   ]
   const turn = others.length > 0 ? week % others.length : 0

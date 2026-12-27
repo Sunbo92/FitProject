@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { addDays } from './dates'
-import { computeGame, gameWeeks, levelCost, levelFor, rankOf, sessionReports, streakOf, type GameData, type SessionReport } from './game'
+import { computeGame, gameWeeks, levelCost, levelFor, questState, rankOf, sessionReports, streakOf, type GameData, type SessionReport } from './game'
 import { secondaryQuests, type QuestInfo } from './quests'
 import type { Workout } from './workout'
 
@@ -102,7 +102,7 @@ describe('série de semaines', () => {
 })
 
 describe('quêtes', () => {
-  const situation = { period: MONDAY, remaining: [], lighter: false, trained: new Set<string>(), menu: 'ready' as const, waistDue: false }
+  const situation = { period: MONDAY, remaining: [], lighter: false, trained: new Set<string>(), menu: 'ready' as const, waistDue: false, stepsTracked: false }
   const template = {
     key: 'a', name: 'A', estimatedMinutes: 60, cardio: { exerciseId: 'tapis', minutes: 10 }, exercises: workout(MONDAY, 40).exercises,
   }
@@ -115,6 +115,14 @@ describe('quêtes', () => {
     expect(quests[0]).toMatchObject({ type: 'mieux', exerciseId: 'presse-cuisses' })
     expect(secondaryQuests({ ...all, lighter: true }).map((q) => q.type)).not.toContain('mieux')
     expect(secondaryQuests({ ...situation, remaining: [template, template] })).toMatchObject([{ type: 'cardio', target: 20 }])
+  })
+
+  it('propose les pas une fois suivis et compte les jours à l’objectif', () => {
+    expect(secondaryQuests({ ...situation, stepsTracked: true })).toMatchObject([{ type: 'pas', target: 3 }])
+    const quest: QuestInfo = { type: 'pas', target: 3, period: MONDAY, status: 'active' }
+    const days = (steps: number[]) => steps.map((value, i) => ({ date: addDays(MONDAY, i), steps: value }))
+    expect(questState(quest, [], days([7000, 6999, 9000]))).toMatchObject({ value: 2, done: false })
+    expect(questState(quest, [], days([7000, 8000, 9000]))).toMatchObject({ done: true })
   })
 
   it('se valident depuis les séances et les mesures de la semaine', () => {

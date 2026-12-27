@@ -1,6 +1,7 @@
 import { addDays, daysBetween } from './dates'
 import type { Exercise, MuscleGroup } from './exercises'
 import { increment, prescribe } from './progression'
+import { STEP_GOAL } from './steps'
 import { QUEST_XP, type QuestInfo } from './quests'
 import { weekStart, type BodyMeasures } from './tracking'
 import { isAssisted, usesWeight, victory, type SetLog, type Victory, type Workout } from './workout'
@@ -152,6 +153,7 @@ export function questState(quest: QuestInfo, reports: SessionReport[], measures:
   else if (quest.type === 'mieux') value = week.some((r) => r.better.includes(quest.exerciseId!)) ? 1 : 0
   else if (quest.type === 'cardio') value = week.reduce((total, r) => total + cardioMinutes(r.session), 0)
   else if (quest.type === 'mensurations') value = measures.some((m) => inWeek(m.date) && m.waistCm !== undefined) ? 1 : 0
+  else if (quest.type === 'pas') value = measures.filter((m) => inWeek(m.date) && (m.steps ?? 0) >= STEP_GOAL).length
   return { quest, value, done: value >= quest.target }
 }
 

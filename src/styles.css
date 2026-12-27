@@ -250,3 +250,5 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
 .file input { position: absolute; inset: 0; width: 100%; opacity: 0; }
 .card .file { background: var(--bg); }
 .card > .primary + .file, .card > .secondary + .file { margin-top: 10px; }
+
+.card summary { min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--accent); cursor: pointer; }

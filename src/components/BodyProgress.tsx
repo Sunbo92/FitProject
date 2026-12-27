@@ -71,6 +71,7 @@ export function BodyProgress({ measures, today }: { measures: Measure[]; today: 
                 <span className="date">{formatDate(measure.date)}</span>
                 {BODY_FIELDS.filter((f) => measure[f.key] !== undefined)
                   .map((f) => `${f.label} : ${formatNumber(measure[f.key]!)} ${f.unit}`)
+                  .concat(measure.steps === undefined ? [] : `${measure.steps.toLocaleString('fr-FR')} pas`)
                   .join(' · ')}
               </p>
               <ConfirmButton label="Supprimer" confirm="Confirmer" onConfirm={() => void db.measures.delete(measure.id)} />

@@ -93,7 +93,8 @@ export const BODY_FIELDS = [
 ] as const
 
 export type BodyKey = (typeof BODY_FIELDS)[number]['key']
-export type BodyMeasures = Partial<Record<BodyKey, number>>
+/** `steps` : pas du jour, notés depuis Aujourd'hui. */
+export type BodyMeasures = Partial<Record<BodyKey, number>> & { steps?: number }
 
 /** Lit la saisie (virgule acceptée) : les champs vides sont ignorés. */
 export function readMeasures(typed: Partial<Record<BodyKey, string>>): {

@@ -78,6 +78,7 @@ export async function syncQuests(db: AppDatabase, today: string): Promise<void> 
     const last = sessions.map((s) => s.date).sort().at(-1)
     const comeback = last !== undefined && remaining.length > 0 && daysBetween(last, remaining[0].date) > ABSENCE_DAYS
     const waist = (await db.measures.filter((m) => m.waistCm !== undefined).toArray()).map((m) => m.date)
+    const stepsTracked = (await db.measures.filter((m) => m.steps !== undefined).count()) > 0
     const rows: QuestInfo[] = [
       { type: 'semaine', target, period, status: 'active', programId: program.id },
       ...secondaryQuests({
@@ -86,6 +87,7 @@ export async function syncQuests(db: AppDatabase, today: string): Promise<void> 
         lighter: comeback || remaining.some((s) => isDeloadWeek(s.week)),
         trained: new Set(trainedExercises(sessions)),
         menu,
+        stepsTracked,
         waistDue: !waist.some((date) => date > addDays(today, -WAIST_DAYS)),
       }),
     ]

@@ -7,6 +7,7 @@ import { PostponeNotice, usePostpone } from '../components/postpone'
 import { RecipeSheet } from '../components/RecipeSheet'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
+import { StepsCard } from '../components/StepsCard'
 import { TonightCard } from '../components/TonightCard'
 import { usePlan } from '../components/usePlan'
 import { RECIPE_BY_ID } from '../data/meals'
@@ -124,6 +125,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
       <TonightCard onOpen={setDinner} />
       {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}
       {gameState && plan && <QuestBoard state={gameState} />}
+      {plan && <StepsCard today={today} />}
       <BackupReminder />
       {plan && (plan.profile.why || plan.profile.target) && (
         <Card title="Ton pourquoi">
