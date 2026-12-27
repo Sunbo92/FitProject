@@ -1,0 +1,64 @@
+import { EXERCISE_BY_ID } from '../data/exercises'
+import { CONSTRAINTS, EQUIPMENT, MUSCLE_GROUPS, type Exercise } from '../engines/exercises'
+import { Card, Screen } from './Screen'
+
+function Bullets({ items }: { items: string[] }) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  )
+}
+
+export function ExerciseSheet({ exercise, onOpen, onBack }: { exercise: Exercise; onOpen: (id: string) => void; onBack: () => void }) {
+  return (
+    <Screen title={exercise.name}>
+      <p>
+        {MUSCLE_GROUPS[exercise.group]} · {EQUIPMENT[exercise.equipment]}
+        <br />
+        Muscles : {exercise.primary.join(', ')}
+        {exercise.secondary.length > 0 && ` (aide : ${exercise.secondary.join(', ')})`}
+      </p>
+      {exercise.contraindications.length > 0 && (
+        <p className="warning">
+          À éviter en cas de problème : {exercise.contraindications.map((c) => CONSTRAINTS[c]).join(', ')}.
+        </p>
+      )}
+      <Card title="Réglage">
+        <p>{exercise.setup}</p>
+      </Card>
+      <Card title="Exécution">
+        <ol>
+          {exercise.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </Card>
+      <Card title="Points de vigilance">
+        <Bullets items={exercise.cautions} />
+      </Card>
+      <Card title="Erreurs courantes">
+        <Bullets items={exercise.mistakes} />
+      </Card>
+      <Card title="Si la place est prise">
+        {exercise.substitutes.map((id) => {
+          const substitute = EXERCISE_BY_ID.get(id)!
+          return (
+            <button key={id} type="button" className="row" onClick={() => onOpen(id)}>
+              {substitute.name}
+              <small>{EQUIPMENT[substitute.equipment]}</small>
+            </button>
+          )
+        })}
+      </Card>
+      <p>En cas de douleur, arrête-toi. Demande l’avis d’un médecin avant de débuter et si la douleur persiste.</p>
+      <div className="dock">
+        <button type="button" className="primary" onClick={onBack}>
+          Retour
+        </button>
+      </div>
+    </Screen>
+  )
+}
