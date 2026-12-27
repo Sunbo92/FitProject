@@ -32,6 +32,15 @@ export function ExerciseSheet({ exercise, onOpen, onBack }: { exercise: Exercise
           )}
         </dl>
       </div>
+      {/* Seul contenu hors de l'app : il demande le réseau. */}
+      <a
+        className="secondary"
+        href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${exercise.name} musculation exécution`)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Voir en vidéo
+      </a>
       {exercise.contraindications.length > 0 && (
         <p className="warning">
           À éviter en cas de problème : {exercise.contraindications.map((c) => CONSTRAINTS[c]).join(', ')}.

@@ -1,5 +1,6 @@
 import { MEAL_DATA } from '../data/meals'
 import { addDays } from '../engines/dates'
+import type { MealDay } from '../engines/mealDay'
 import { dinnerDates, generateMenu, mondayOf, type Target } from '../engines/menu'
 import type { AppDatabase, WeeklyMenu } from './db'
 
@@ -58,4 +59,16 @@ export async function setBought(db: AppDatabase, id: number, ingredientId: strin
 export async function setInStock(db: AppDatabase, ingredientId: string, inStock: boolean): Promise<void> {
   if (inStock) await db.pantry.put({ id: ingredientId })
   else await db.pantry.delete(ingredientId)
+}
+
+/** Menus qui peuvent couvrir les jours à partir de `date`, dîners passés compris. */
+export const loadMenusFrom = (db: AppDatabase, date: string): Promise<WeeklyMenu[]> =>
+  db.weeklyMenus.where('weekStart').aboveOrEqual(mondayOf(date)).sortBy('weekStart')
+
+/** Coche ou décoche une habitude, ou le dîner du jour. */
+export async function updateMealDay(db: AppDatabase, date: string, change: (day: MealDay) => MealDay): Promise<void> {
+  await db.transaction('rw', db.mealDays, async () => {
+    const { habits, dinnerDone } = (await db.mealDays.get(date)) ?? { habits: [], dinnerDone: false }
+    await db.mealDays.put({ id: date, ...change({ habits, dinnerDone }) })
+  })
 }

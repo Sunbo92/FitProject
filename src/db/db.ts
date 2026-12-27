@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { MealDay } from '../engines/mealDay'
 import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
 import type { QuestInfo } from '../engines/quests'
@@ -31,6 +32,8 @@ export interface WeeklyMenu extends Menu {
 }
 /** Ingrédient déclaré en stock, retiré des listes de courses jusqu'à nouvel ordre. */
 export interface PantryItem { id: string }
+/** Habitudes et dîner cochés un jour donné ; `id` = date. */
+export interface MealDayRow extends MealDay { id: string }
 
 // Jeu : XP et niveau ne sont pas stockés, ils se calculent depuis les séances, mesures et quêtes (`engines/game`).
 // `xpLog` reste vide : prévu au départ, il ferait doublon.
@@ -47,6 +50,7 @@ export class AppDatabase extends Dexie {
   measures!: EntityTable<Measure, 'id'>
   weeklyMenus!: EntityTable<WeeklyMenu, 'id'>
   pantry!: EntityTable<PantryItem, 'id'>
+  mealDays!: EntityTable<MealDayRow, 'id'>
   xpLog!: EntityTable<XpEntry, 'id'>
   quests!: EntityTable<Quest, 'id'>
   achievements!: EntityTable<Achievement, 'id'>
@@ -72,6 +76,7 @@ export class AppDatabase extends Dexie {
       await menus.clear()
       await menus.bulkAdd(converted)
     })
+    this.version(4).stores({ mealDays: 'id' })
   }
 }
 

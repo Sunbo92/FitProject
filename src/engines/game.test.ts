@@ -18,7 +18,7 @@ function workout(date: string, weightKg: number, extra: Partial<Workout> = {}, r
 }
 
 const data = (extra: Partial<GameData>): GameData => ({
-  sessions: [], quests: [], measures: [], menus: [], today: MONDAY, weeklyGoal: 2, library: EXERCISE_BY_ID, ...extra,
+  sessions: [], quests: [], measures: [], menus: [], mealDays: [], today: MONDAY, weeklyGoal: 2, library: EXERCISE_BY_ID, ...extra,
 })
 
 const main = (period: string, target: number): QuestInfo => ({ type: 'semaine', period, target, status: 'active' })
@@ -148,5 +148,14 @@ describe('attributs et score de force', () => {
     expect(game.strength).toBe(125)
     expect(game.attributes.force).toEqual({ level: 3, value: 5, max: 10 })
     expect(game.muscles).toEqual({ jambes: { level: 1, value: 6, max: 30 } })
+  })
+})
+
+describe('jauge Nutrition', () => {
+  it('monte avec les menus, les courses et les habitudes cochées', () => {
+    const menus = [{ weekStart: MONDAY, bought: { riz: 300 } }]
+    expect(computeGame(data({ menus })).attributes.nutrition).toEqual({ level: 2, value: 0, max: 30 })
+    const mealDays = [{ habits: ['eau' as const, 'legumes' as const], dinnerDone: true }]
+    expect(computeGame(data({ menus, mealDays })).attributes.nutrition.value).toBe(3)
   })
 })
