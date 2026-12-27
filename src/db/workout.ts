@@ -1,6 +1,7 @@
 import { isDeloadWeek, type SessionTemplate } from '../engines/program'
 import { startWorkout, type Workout } from '../engines/workout'
 import type { AppDatabase, Session } from './db'
+import { postponeSession } from './program'
 
 /** Séance commencée et pas encore terminée. */
 export async function activeSession(db: AppDatabase): Promise<Session | null> {
@@ -23,9 +24,10 @@ export async function startSession(
   return db.transaction('rw', [db.sessions, db.plannedSessions], async () => {
     const active = await activeSession(db)
     if (active) return active.id
-    // La séance prévue la plus proche avec ce contenu sera cochée à la fin.
-    const planned = (await db.plannedSessions.where('date').aboveOrEqual(today).sortBy('date')).find(
-      (s) => s.status === 'planned' && s.templateKey === template.key,
+    // La plus ancienne séance du programme en cours avec ce contenu (manquée comprise) sera cochée à la fin.
+    const programId = (await db.plannedSessions.orderBy('id').last())?.programId
+    const planned = (await db.plannedSessions.orderBy('date').toArray()).find(
+      (s) => s.status === 'planned' && s.programId === programId && s.templateKey === template.key,
     )
     const workout = startWorkout(template, today, now, express, planned !== undefined && isDeloadWeek(planned.week))
     return db.sessions.add({ ...workout, ...(planned && { plannedSessionId: planned.id }) })
@@ -46,7 +48,7 @@ export async function finishSession(
   now: number,
   answers: Pick<Workout, 'feeling' | 'calories'>,
 ): Promise<void> {
-  await db.transaction('rw', [db.sessions, db.plannedSessions], async () => {
+  await db.transaction('rw', [db.sessions, db.plannedSessions, db.profile], async () => {
     const session = await db.sessions.get(id)
     if (!session) return
     const next: Session = { ...session, ...answers, endedAt: now }
@@ -54,6 +56,13 @@ export async function finishSession(
     await db.sessions.put(next)
     if (session.plannedSessionId !== undefined) {
       await db.plannedSessions.update(session.plannedSessionId, { status: 'done', date: session.date })
+      // Séance rattrapée le jour d'une autre : celle-ci passe au jour choisi suivant.
+      const done = await db.plannedSessions.get(session.plannedSessionId)
+      const clash = await db.plannedSessions
+        .where('date').equals(session.date)
+        .filter((s) => s.status === 'planned' && s.programId === done?.programId)
+        .first()
+      if (clash) await postponeSession(db, clash.id, session.date)
     }
   })
 }

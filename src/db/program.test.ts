@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
-import { createProgram, loadPlan, removeSpotterExercises, saveProfile } from './program'
+import { createProgram, loadPlan, postponeSession, removeSpotterExercises, restoreDates, saveProfile } from './program'
+import { finishSession, startSession } from './workout'
 
 const MONDAY = '2001-01-01'
 const profile: Profile = {
@@ -67,5 +68,58 @@ describe('programme enregistré', () => {
     expect(await db.programs.toArray()).toEqual([program])
     expect(await db.plannedSessions.toArray()).toEqual(planned)
     expect(await db.profile.get(1)).toEqual(profile)
+  })
+})
+
+describe('report de séance', () => {
+  let db: AppDatabase
+  beforeEach(async () => {
+    db = new AppDatabase('test-report')
+    await saveProfile(db, profile, MONDAY)
+  })
+  afterEach(() => db.delete())
+
+  const dates = async () => (await db.plannedSessions.orderBy('date').toArray()).map((s) => s.date)
+
+  it('réorganise à partir d’une séance manquée, sans doublon, et s’annule', async () => {
+    const before = await dates()
+    const plan = (await loadPlan(db, '2001-01-02'))!
+    expect(plan.missed.map((s) => s.date)).toEqual([MONDAY])
+    const previous = await postponeSession(db, plan.missed[0].id, '2001-01-02')
+    const after = await dates()
+    expect(after.slice(0, 3)).toEqual(['2001-01-04', '2001-01-08', '2001-01-11'])
+    expect(after).toHaveLength(16)
+    expect(new Set(after).size).toBe(16)
+    expect((await loadPlan(db, '2001-01-02'))!.missed).toEqual([])
+    await restoreDates(db, previous)
+    expect(await dates()).toEqual(before)
+  })
+
+  it('reporte la séance du jour au jour choisi suivant', async () => {
+    const [first] = (await loadPlan(db, MONDAY))!.upcoming
+    await postponeSession(db, first.id, MONDAY)
+    expect((await dates()).slice(0, 2)).toEqual(['2001-01-04', '2001-01-08'])
+  })
+})
+
+describe('séance rattrapée', () => {
+  let db: AppDatabase
+  beforeEach(() => {
+    db = new AppDatabase('test-rattrapage')
+  })
+  afterEach(() => db.delete())
+
+  it('coche la séance manquée et décale celle prévue le même jour', async () => {
+    await saveProfile(db, profile, MONDAY)
+    const plan = (await loadPlan(db, '2001-01-04'))!
+    const template = plan.program.templates.find((t) => t.key === plan.missed[0].templateKey)!
+    const id = await startSession(db, template, '2001-01-04', 0)
+    await finishSession(db, id, 1, {})
+    const all = await db.plannedSessions.orderBy('date').toArray()
+    expect(all.slice(0, 3).map((s) => [s.date, s.status])).toEqual([
+      ['2001-01-04', 'done'],
+      ['2001-01-08', 'planned'],
+      ['2001-01-11', 'planned'],
+    ])
   })
 })
