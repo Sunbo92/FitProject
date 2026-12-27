@@ -19,13 +19,21 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 
 /** Valide toutes les séries de l'exercice affiché, puis donne le ressenti. */
 async function doExercise(page: Page) {
+  const ready = button(page, 'Je suis en place')
   const validate = button(page, /^Valider la série/)
+  await expect(ready.or(validate)).toBeVisible()
+  if (await ready.isVisible()) await ready.click()
   await expect(validate).toBeVisible()
   const load = page.getByRole('textbox', { name: /kg|Aide/i })
   if ((await load.count()) && (await load.inputValue()) === '') await load.fill('22,5')
   const sets = await page.getByRole('list', { name: 'Séries' }).getByRole('listitem').count()
   for (let i = 1; i <= sets; i++) {
+    // Tant qu'on cherche la charge, chaque série attend une réponse avant la suivante.
+    const answer = button(page, 'Correct')
+    await expect(answer.or(validate)).toBeVisible()
+    if (await answer.isVisible()) await answer.click()
     await button(page, `Valider la série ${i}`).click()
+    await expect(page.getByRole('list', { name: 'Séries' }).getByText('✓')).toHaveCount(i)
   }
   await button(page, 'Correct').click()
 }
@@ -93,12 +101,22 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   await button(page, 'Commencer la séance').click()
   await button(page, 'Échauffement fait').click()
 
+  // Première fois : se placer et noter ses réglages.
+  await expect(page.getByText('Ta première séance')).toHaveCount(0)
+  await expect(page.getByText('1. Installe-toi')).toBeVisible()
+  await page.getByLabel('Numéro du siège, du dossier…').fill('siège 4')
+  await button(page, 'Je suis en place').click()
+  await expect(page.getByText('Tes réglages : siège 4')).toBeVisible()
+  await expect(page.getByText(/Règle la charge sur 20 kg et fais 10 répétitions/)).toBeVisible()
+
   // Première fois : charge très légère proposée, et le ressenti décide de la série suivante.
   const charge = page.getByRole('textbox', { name: 'Charge (kg)' })
   await expect(page.getByText(/on cherche ta charge/)).toBeVisible()
   await expect(charge).toHaveValue('20')
   await button(page, 'Valider la série 1').click()
+  await expect(button(page, 'Valider la série 2')).toHaveCount(0)
   await button(page, 'Facile').click()
+  await expect(page.getByText(/Repose-toi jusqu’au signal. Règle la charge sur 30 kg/)).toBeVisible()
   await expect(charge).toHaveValue('30')
   await button(page, 'Annuler la dernière série').click()
 
@@ -108,6 +126,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   await page.getByRole('textbox', { name: 'Charge (kg)' }).fill('40')
   await button(page, 'Valider la série 1').click()
   await expect(page.getByRole('timer')).toHaveText(/1:5\d|2:00/)
+  await button(page, 'Correct').click()
   await expect(page.getByRole('textbox', { name: 'Charge (kg)' })).toHaveValue('40')
 
   // L'app en veille une minute, puis rechargée : le chrono et la série sont toujours là.
@@ -126,7 +145,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(title!)
 
   let count = 0
-  while (await button(page, /^Valider la série/).isVisible()) {
+  while (await button(page, /^Valider la série|^Je suis en place/).isVisible()) {
     await doExercise(page)
     count++
   }

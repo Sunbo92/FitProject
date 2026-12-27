@@ -32,6 +32,10 @@ export interface Exercise {
   measure: 'reps' | 'time'
   /** Plusieurs articulations : repos plus long. */
   compound: boolean
+  /** Les répétitions (ou secondes) se comptent de chaque côté. */
+  perSide?: boolean
+  /** Un seul haltère au lieu de deux. */
+  singleDumbbell?: boolean
   /** Demande un pareur (ou une cage) quand la charge monte : jamais proposé par le coach, consultable dans la bibliothèque. */
   spotter?: true
   primary: string[]

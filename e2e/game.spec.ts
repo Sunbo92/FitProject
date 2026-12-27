@@ -29,6 +29,7 @@ test('une séance rapporte de l’XP, un succès et fait avancer la quête', asy
 
   await button(page, 'Express 20 min').click()
   await button(page, 'Échauffement fait').click()
+  await button(page, 'Je suis en place').click()
   await button(page, 'Valider la série 1').click()
   await expect(page.getByText('+5 XP')).toBeVisible()
   await button(page, 'Déroulé').click()
@@ -61,10 +62,13 @@ test('le bilan du dimanche se lit une fois et rapporte 20 XP', async ({ page }) 
   await createProgram(page)
   await button(page, 'Express 20 min').click()
   await button(page, 'Échauffement fait').click()
+  await button(page, 'Je suis en place').click()
   await button(page, 'Valider la série 1').click()
   await button(page, 'Déroulé').click()
   await button(page, 'Terminer la séance').click()
   await button(page, 'Enregistrer').click()
+  // Séance enregistrée et retour à l'accueil, avant de recharger.
+  await expect(page.getByText('Séance du jour faite ✓')).toBeVisible()
   await expect(page.getByText('235 / 250 XP')).toBeVisible()
   await expect(page.getByText('Bilan de la semaine')).toHaveCount(0)
 
