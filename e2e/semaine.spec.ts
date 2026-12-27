@@ -65,7 +65,7 @@ test('une semaine d’usage : les jours passent, une séance manquée est rattra
   // Celle de vendredi se décale : c'est la nouvelle date qui est annoncée.
   await expect(page.getByText('Prochaine séance : lundi 11 janvier, Corps entier A.')).toBeVisible()
   await button(page, 'Enregistrer').click()
-  await expect(page.getByText(/^Lundi 11 janvier : Corps entier A/i)).toBeVisible()
+  await expect(page.getByText(/^Lundi 11 janvier$/i)).toBeVisible()
 
   // La pesée est reprise dans les réponses.
   await button(page, 'Progression').click()

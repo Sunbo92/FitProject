@@ -22,7 +22,7 @@ export function Progress({ gameState }: ScreenProps) {
   const today = toIsoDate(new Date())
   return (
     <Screen title="Progression">
-      <Choices label="Affichage" options={VIEWS} selected={[view]} onToggle={setView} />
+      <Choices segmented label="Affichage" options={VIEWS} selected={[view]} onToggle={setView} />
       {sessions && view === 'sessions' && <SessionHistory sessions={sessions} today={today} weeks={gameState?.game.weeks} goal={gameState?.game.quests.find(({ quest }) => quest.type === 'semaine')?.quest.target ?? plan?.profile.trainingDays.length} />}
       {sessions && view === 'exercises' && <ExerciseProgress sessions={sessions} />}
       {measures && view === 'body' && <BodyProgress measures={measures} today={today} />}

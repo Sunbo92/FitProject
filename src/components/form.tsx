@@ -1,14 +1,16 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
 
 /** Boutons à bascule : un seul choix ou plusieurs, selon ce que fait `onToggle`. */
-export function Choices<T extends string | number>({ label, options, selected, onToggle }: {
+export function Choices<T extends string | number>({ label, options, selected, onToggle, segmented = false }: {
   label: string
   options: readonly (readonly [T, string])[]
   selected: readonly T[]
   onToggle: (value: T) => void
+  /** Sous-onglets d'un écran : une seule barre, parts égales. */
+  segmented?: boolean
 }) {
   return (
-    <div className="chips" role="group" aria-label={label}>
+    <div className={segmented ? 'segments' : 'chips'} role="group" aria-label={label}>
       {options.map(([value, text]) => (
         <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => onToggle(value)}>
           {text}

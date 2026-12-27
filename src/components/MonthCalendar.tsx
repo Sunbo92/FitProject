@@ -32,7 +32,7 @@ export function MonthCalendar({ plan, onOpen }: { plan: CurrentPlan; onOpen: (te
           ›
         </button>
       </div>
-      <div className="days month">
+      <div className="month">
         {WEEKDAYS.map((day) => (
           <span key={day} aria-hidden="true">
             {day[0]}
@@ -79,7 +79,11 @@ export function MonthCalendar({ plan, onOpen }: { plan: CurrentPlan; onOpen: (te
           )
         })}
       {selected && on(selected).length === 0 && <p>Repos ce jour-là.</p>}
-      <p className="hint">Contour vert : prévue. Violet : faite. Doré : à rattraper.</p>
+      <ul className="legend" aria-label="Légende">
+        <li className="planned">Prévue</li>
+        <li className="done">Faite</li>
+        <li className="missed">À rattraper</li>
+      </ul>
     </Card>
   )
 }

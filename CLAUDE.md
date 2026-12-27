@@ -5,6 +5,8 @@
 - Trois couches : `src/data` (référence, JSON), `src/engines` (fonctions pures, testées sans interface), `src/screens` et `src/components`.
 - Données utilisateur dans Dexie (`src/db`) ; un changement d'index ajoute une `version()`, sans modifier les précédentes.
 - Ambiance jeu de rôle originale (jamais l'identité d'un jeu existant) : briques dans `src/components/game.tsx`.
+- Direction artistique : une ascension en montagne au crépuscule (`src/components/Summit.tsx`), couleurs et formes en variables dans `src/styles.css`. Corail = agir (un seul bouton principal par écran), or = gagné, menthe = fait. Titres et chiffres en Barlow Condensed, embarquée dans `src/assets`.
+- Pendant une séance, toute action utile tient dans `.dock`, en bas, sous le pouce.
 - XP, niveau et succès se calculent depuis les séances, mesures et quêtes (`src/engines/game.ts`) : ne jamais les stocker. `xpLog` reste vide.
 - La sauvegarde (export/import) doit inclure toutes les tables Dexie, dont `quests` et `achievements`. Une `version()` qui convertit des données doit aussi convertir les fichiers importés plus anciens (`src/db/backup.ts`).
 - Les chronos se calculent depuis l'heure de départ (iOS met la page en veille).

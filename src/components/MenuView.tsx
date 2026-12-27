@@ -81,16 +81,12 @@ export function MenuView({ menu, target, servings, excluded, header, footer }: P
   return (
     <>
       {header}
-      <p>
-        Chaque dîner vise environ {target.calories} kcal et {target.protein} g de protéines, soit {Math.round(DINNER_SHARE * 100)} % de
-        tes besoins du jour. Tes autres repas ne sont pas comptés ici.
-      </p>
       {menu.dinners.map((dinner) => {
         const { date, recipeId, portion } = dinner
         const recipe = RECIPE_BY_ID.get(recipeId)!
         const { calories, protein } = dinnerNutrition(recipe, portion, MEAL_DATA)
         return (
-          <div key={date} className="meal">
+          <div key={date} className={date === today ? 'meal tonight' : date < today ? 'meal past' : 'meal'}>
             <button type="button" className="row" onClick={() => setOpened(dinner)}>
               <small className="dose date">{date === today ? 'Ce soir' : formatDate(date)}</small>
               {recipe.name}
@@ -104,6 +100,10 @@ export function MenuView({ menu, target, servings, excluded, header, footer }: P
           </div>
         )
       })}
+      <p className="hint">
+        Chaque dîner vise environ {target.calories} kcal et {target.protein} g de protéines, soit {Math.round(DINNER_SHARE * 100)} % de
+        tes besoins du jour. Tes autres repas ne sont pas comptés ici.
+      </p>
       {outdated && !confirming && (
         <p className="warning">Un dîner ne colle plus à ta cible ou à tes aliments exclus. Tu peux le changer ou refaire le menu.</p>
       )}

@@ -1,5 +1,6 @@
 // Briques visuelles du jeu. Affichage seul : les règles (XP, niveaux, quêtes) sont dans src/engines.
 import type { Gauge, Level } from '../engines/game'
+import { Icon } from './Icon'
 
 export function LevelBadge({ level }: { level: number }) {
   return (
@@ -26,9 +27,12 @@ export function XpBar({ value, max, label = 'XP' }: { value: number; max: number
 
 export function QuestCard({ title, reward, value, target }: { title: string; reward: number; value: number; target: number }) {
   return (
-    <section className={value >= target ? 'card quest done' : 'card quest'}>
+    <section className={value >= target ? 'quest done' : 'quest'}>
       <div className="quest-head">
-        <h2>{title}</h2>
+        <h3>
+          {value >= target && <Icon name="coche" />}
+          {title}
+        </h3>
         <span className="reward">+{reward} XP</span>
       </div>
       <XpBar value={value} max={target} label="fait" />
@@ -40,7 +44,7 @@ export function AchievementCard({ title, description, unlocked }: { title: strin
   return (
     <section className={unlocked ? 'card achievement' : 'card achievement locked'}>
       <span className="medal" aria-hidden="true">
-        {unlocked ? '★' : '?'}
+        <Icon name={unlocked ? 'etoile' : 'cadenas'} />
       </span>
       <div>
         <h2>{title}</h2>

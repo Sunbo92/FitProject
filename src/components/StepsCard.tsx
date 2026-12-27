@@ -46,7 +46,7 @@ export function StepsCard({ today }: { today: string }) {
 
   if (steps === undefined) return null
   return (
-    <Card title="Pas du jour">
+    <Card title="Pas du jour" icon="chaussure">
       <XpBar value={steps} max={STEP_GOAL} label="pas" />
       {steps >= STEP_GOAL && <p className="hint">Objectif du jour atteint ✓</p>}
       <button type="button" className="secondary spaced" onClick={() => void paste()}>

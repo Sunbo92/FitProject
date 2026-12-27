@@ -1,11 +1,13 @@
+import { Icon, type IconName } from './Icon'
+
 export type TabId = 'today' | 'program' | 'progress' | 'meals' | 'profile'
 
-const TABS: { id: TabId; label: string; icon: string }[] = [
-  { id: 'today', label: "Aujourd'hui", icon: 'M13 2 4 14h7l-1 8 9-12h-7z' },
-  { id: 'program', label: 'Programme', icon: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4' },
-  { id: 'progress', label: 'Progression', icon: 'M4 19h16M5 15l5-5 3 3 6-7' },
-  { id: 'meals', label: 'Repas', icon: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2 1-3 4-3 9h3' },
-  { id: 'profile', label: 'Profil', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c1-5 15-5 16 0' },
+const TABS: { id: TabId; label: string; icon: IconName }[] = [
+  { id: 'today', label: "Aujourd'hui", icon: 'boussole' },
+  { id: 'program', label: 'Programme', icon: 'carte' },
+  { id: 'progress', label: 'Progression', icon: 'courbe' },
+  { id: 'meals', label: 'Repas', icon: 'repas' },
+  { id: 'profile', label: 'Profil', icon: 'profil' },
 ]
 
 export function TabBar({ current, onSelect }: { current: TabId; onSelect: (tab: TabId) => void }) {
@@ -18,9 +20,7 @@ export function TabBar({ current, onSelect }: { current: TabId; onSelect: (tab: 
           aria-current={tab.id === current ? 'page' : undefined}
           onClick={() => onSelect(tab.id)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d={tab.icon} />
-          </svg>
+          <Icon name={tab.icon} />
           {tab.label}
         </button>
       ))}

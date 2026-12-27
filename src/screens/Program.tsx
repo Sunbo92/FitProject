@@ -5,6 +5,7 @@ import { MonthCalendar } from '../components/MonthCalendar'
 import { PostponeNotice, usePostpone } from '../components/postpone'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
+import { Camps } from '../components/Summit'
 import { usePlan } from '../components/usePlan'
 import { db } from '../db/db'
 import { createProgram, type CurrentPlan } from '../db/program'
@@ -22,6 +23,7 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
   const postpone = usePostpone()
   return (
     <>
+      {week !== undefined && <Camps weeks={program.weeks} current={week} />}
       <p>
         {GOALS[profile.goal]} · {profile.trainingDays.length} séances par semaine · {program.weeks} semaines.{' '}
         {program.guided
@@ -93,9 +95,9 @@ export function Program({ onQuestionnaire, onStart }: ScreenProps) {
           </button>
         </Card>
       )}
-      <Card title="Exercices">
+      <Card title="Exercices" icon="haltere">
         <p>Comment régler chaque machine, faire le geste et par quoi le remplacer.</p>
-        <button type="button" className={plan === null ? 'secondary' : 'primary'} onClick={() => setLibrary(true)}>
+        <button type="button" className="secondary" onClick={() => setLibrary(true)}>
           Voir les exercices
         </button>
       </Card>

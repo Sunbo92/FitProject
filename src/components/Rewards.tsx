@@ -2,6 +2,7 @@ import { bossBeaten, computeGame, XP, ACHIEVEMENTS, type Game, type GameData } f
 import { questTitle, QUEST_XP } from '../engines/quests'
 import type { Workout } from '../engines/workout'
 import { AchievementCard, LevelUp, XpBar } from './game'
+import { Icon } from './Icon'
 import { Card } from './Screen'
 
 /** Ce que la séance apporte : le jeu avec elle, comparé au jeu sans elle. */
@@ -47,7 +48,10 @@ export function Rewards({ rewards, nameOf }: { rewards: SessionRewards; nameOf: 
     <>
       {session.boss && (
         <section className={bossBeaten(report) ? 'card boss beaten' : 'card boss'}>
-          <h2>{bossBeaten(report) ? '♛ Boss vaincu !' : 'Le boss résiste'}</h2>
+          <h2>
+            <Icon name="couronne" />
+            {bossBeaten(report) ? 'Boss vaincu !' : 'Le boss résiste'}
+          </h2>
           <p>
             {bossBeaten(report)
               ? `${report.records.length > 1 ? `${report.records.length} records battus` : 'Un record battu'} : ton bloc de 4 semaines se termine en beauté.`
@@ -56,7 +60,7 @@ export function Rewards({ rewards, nameOf }: { rewards: SessionRewards; nameOf: 
         </section>
       )}
       {leveledUp && <LevelUp level={after} />}
-      <Card title={`+${after.xp - before.xp} XP`}>
+      <Card title={`+${after.xp - before.xp} XP`} className="xp-total">
         <ul className="xp-lines">
           {lines.map(({ label, amount }) => (
             <li key={label}>

@@ -5,10 +5,11 @@ import { PlayerBar } from '../components/game'
 import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
 import { PostponeNotice, usePostpone } from '../components/postpone'
 import { RecipeSheet } from '../components/RecipeSheet'
-import { Card, Screen } from '../components/Screen'
+import { Card } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
 import { StepsCard } from '../components/StepsCard'
 import { TonightCard } from '../components/TonightCard'
+import { programProgress, Summit } from '../components/Summit'
 import { usePlan } from '../components/usePlan'
 import { RECIPE_BY_ID } from '../data/meals'
 import { db } from '../db/db'
@@ -39,21 +40,22 @@ function NextSession({ plan, onOpen, onStart }: {
   const boss = isBossSession(current, [...plan.missed, ...plan.upcoming])
   const isToday = current.date === toIsoDate(new Date())
   return (
-    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'}>
-      <p className="sentence">
-        {!isToday && `${formatDate(current.date)} : `}
-        {template.name}, {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes.
-        {boss ? ' Boss de fin de bloc : tente de battre un record.' : isDeloadWeek(current.week) && ' Semaine allégée : tu récupères.'}
-        {missed && ' Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.'}
+    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'} className={boss ? 'mission guarded' : 'mission'}>
+      <p className="mission-name">{template.name}</p>
+      <p className="facts">
+        {!isToday && <span className="date">{formatDate(current.date)}</span>}
+        <span>{template.exercises.length} exercices</span>
+        <span>{template.estimatedMinutes} min</span>
       </p>
+      {boss ? (
+        <p>Boss de fin de bloc : tente de battre un record.</p>
+      ) : (
+        isDeloadWeek(current.week) && <p>Semaine allégée : tu récupères.</p>
+      )}
+      {missed && <p>Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.</p>}
       <button type="button" className="primary spaced" onClick={() => onStart(template, false)}>
         Commencer la séance
       </button>
-      {missed && (
-        <button type="button" className="secondary" onClick={() => postpone.run(missed.id)}>
-          Reporter
-        </button>
-      )}
       <div className="split even">
         <button type="button" className="secondary" onClick={() => onOpen(template)}>
           Voir la séance
@@ -62,6 +64,11 @@ function NextSession({ plan, onOpen, onStart }: {
           Express 20 min
         </button>
       </div>
+      {missed && (
+        <button type="button" className="link" onClick={() => postpone.run(missed.id)}>
+          Reporter
+        </button>
+      )}
       {!missed && isToday && (
         <button type="button" className="link" onClick={() => postpone.run(current.id)}>
           Pas aujourd’hui : reporter
@@ -95,12 +102,16 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
     )
   }
   return (
-    <Screen title="Aujourd'hui">
-      {gameState && <PlayerBar level={gameState.game} />}
+    <>
+      <header className="hero">
+        <Summit progress={plan ? programProgress(plan) : undefined} />
+        <h1>Aujourd'hui</h1>
+        <p className="date">{formatDate(today)}</p>
+        {gameState && <PlayerBar level={gameState.game} />}
+      </header>
       {gameState && <Celebration state={gameState} />}
-      {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
       {plan === null && (
-        <Card title="Crée ton programme">
+        <Card title="Crée ton programme" className="mission">
           <p>Six étapes, deux minutes. Ensuite, tu n’auras plus qu’à suivre le plan.</p>
           <button type="button" className="primary" onClick={onQuestionnaire}>
             Commencer
@@ -109,7 +120,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
         </Card>
       )}
       {active && (
-        <Card title="Séance en cours">
+        <Card title="Séance en cours" className="mission">
           <p>{active.name} : tes séries sont gardées.</p>
           <button type="button" className="primary" onClick={onResume}>
             Reprendre la séance
@@ -117,22 +128,23 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
         </Card>
       )}
       {!active && !!doneToday && (
-        <Card title="Séance du jour faite ✓">
+        <Card title="Séance du jour faite ✓" className="rested">
           <p>Bien joué. Le repos fait partie du programme.</p>
         </Card>
       )}
       {plan && !active && <NextSession plan={plan} onOpen={setOpened} onStart={onStart} />}
+      {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
       <TonightCard onOpen={setDinner} />
       {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}
       {gameState && plan && <QuestBoard state={gameState} />}
       {plan && <StepsCard today={today} />}
       <BackupReminder />
       {plan && (plan.profile.why || plan.profile.target) && (
-        <Card title="Ton pourquoi">
+        <Card title="Ton pourquoi" icon="coeur">
           {plan.profile.why && <p>{plan.profile.why}</p>}
           {plan.profile.target && <p>Dans 12 semaines : {plan.profile.target}</p>}
         </Card>
       )}
-    </Screen>
+    </>
   )
 }

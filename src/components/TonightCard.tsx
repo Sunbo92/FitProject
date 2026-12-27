@@ -13,8 +13,8 @@ export function TonightCard({ onOpen }: { onOpen: (dinner: Dinner) => void }) {
   const recipe = dinner && RECIPE_BY_ID.get(dinner.recipeId)
   if (!dinner || !recipe) return null
   return (
-    <Card title="Ce soir au menu">
-      <p>{recipe.name}, {recipe.minutes} min de préparation.</p>
+    <Card title="Ce soir au menu" icon="repas">
+      <p><strong className="dish">{recipe.name}</strong>{recipe.minutes} min de préparation</p>
       <button type="button" className="secondary" onClick={() => onOpen(dinner)}>Voir la recette</button>
     </Card>
   )

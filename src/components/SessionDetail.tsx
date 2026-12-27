@@ -10,6 +10,7 @@ import { formatKg, prescribe } from '../engines/progression'
 import { describeSets, isBossSession, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
 import { deloadSets, isAssisted } from '../engines/workout'
 import { ExerciseSheet } from './ExerciseSheet'
+import { MuscleMap } from './MuscleMap'
 import { Card, Screen } from './Screen'
 import { usePlan } from './usePlan'
 
@@ -57,19 +58,22 @@ export function SessionDetail({ template, onBack, onStart }: {
         const goal = goalOf(item)
         const exercise = EXERCISE_BY_ID.get(item.exerciseId)!
         return (
-          <button key={item.exerciseId} type="button" className="row" onClick={() => setOpened([item.exerciseId])}>
-            {index + 1}. {exercise.name}
-            <small className="dose">
-              {describeSets(item, exercise.measure)} · repos {formatDuration(item.restSeconds)}
-            </small>
-            {goal && <small className="dose">{goal}</small>}
-            <small>{slotReason(item.slot)}</small>
-            {item.replaces && (
-              <small className="warning">
-                À la place de « {EXERCISE_BY_ID.get(item.replaces.exerciseId)!.name} », déconseillé pour :{' '}
-                {item.replaces.constraints.map((zone) => CONSTRAINTS[zone]).join(', ')}.
+          <button key={item.exerciseId} type="button" className="row pictured" onClick={() => setOpened([item.exerciseId])}>
+            <MuscleMap exercise={exercise} small />
+            <span>
+              {index + 1}. {exercise.name}
+              <small className="dose">
+                {describeSets(item, exercise.measure)} · repos {formatDuration(item.restSeconds)}
               </small>
-            )}
+              {goal && <small className="dose">{goal}</small>}
+              <small>{slotReason(item.slot)}</small>
+              {item.replaces && (
+                <small className="warning">
+                  À la place de « {EXERCISE_BY_ID.get(item.replaces.exerciseId)!.name} », déconseillé pour :{' '}
+                  {item.replaces.constraints.map((zone) => CONSTRAINTS[zone]).join(', ')}.
+                </small>
+              )}
+            </span>
           </button>
         )
       })}

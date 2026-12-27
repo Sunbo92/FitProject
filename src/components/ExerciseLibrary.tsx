@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { EXERCISE_BY_ID, EXERCISES } from '../data/exercises'
 import { EQUIPMENT, MUSCLE_GROUPS, searchExercises, type MuscleGroup } from '../engines/exercises'
 import { ExerciseSheet } from './ExerciseSheet'
+import { MuscleMap } from './MuscleMap'
 import { Screen } from './Screen'
 
 const GROUPS = Object.keys(MUSCLE_GROUPS) as MuscleGroup[]
@@ -49,15 +50,18 @@ export function ExerciseLibrary({ onClose }: { onClose: () => void }) {
         {found.length} exercice{found.length > 1 ? 's' : ''}
       </p>
       {found.map((exercise) => (
-        <button key={exercise.id} type="button" className="row" onClick={() => open(exercise.id)}>
-          {exercise.name}
-          <small>
-            {MUSCLE_GROUPS[exercise.group]} · {EQUIPMENT[exercise.equipment]}
-          </small>
+        <button key={exercise.id} type="button" className="row pictured" onClick={() => open(exercise.id)}>
+          <MuscleMap exercise={exercise} small />
+          <span>
+            {exercise.name}
+            <small>
+              {MUSCLE_GROUPS[exercise.group]} · {EQUIPMENT[exercise.equipment]}
+            </small>
+          </span>
         </button>
       ))}
       <div className="dock">
-        <button type="button" className="primary" onClick={onClose}>
+        <button type="button" className="secondary" onClick={onClose}>
           Retour au programme
         </button>
       </div>

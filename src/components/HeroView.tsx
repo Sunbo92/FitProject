@@ -11,10 +11,20 @@ export function HeroView({ game }: { game: Game }) {
     <>
       <PlayerBar level={game} />
       <Card title="En bref">
-        <p>
-          {game.xp.toLocaleString('fr-FR')} XP au total · série en cours : {streak.current} {streak.current > 1 ? 'semaines' : 'semaine'} · meilleure
-          série : {streak.best}
-        </p>
+        <dl className="figures">
+          <div>
+            <dt>XP au total</dt>
+            <dd>{game.xp.toLocaleString('fr-FR')}</dd>
+          </div>
+          <div>
+            <dt>Semaines d’affilée</dt>
+            <dd>{streak.current}</dd>
+          </div>
+          <div>
+            <dt>Meilleure série</dt>
+            <dd>{streak.best}</dd>
+          </div>
+        </dl>
         {strength !== null && (
           <p>
             Score de force : <strong className="record">{strength}</strong>. 100 correspond à tes débuts, 110 veut dire 10 % de mieux.
@@ -38,9 +48,11 @@ export function HeroView({ game }: { game: Game }) {
           {achievements.length} sur {ACHIEVEMENTS.length}
         </span>
       </h2>
+      <div className="medals">
       {ACHIEVEMENTS.toSorted((a, b) => Number(achievements.includes(b.id)) - Number(achievements.includes(a.id))).map((a) => (
         <AchievementCard key={a.id} title={a.title} description={a.description} unlocked={achievements.includes(a.id)} />
       ))}
+      </div>
     </>
   )
 }

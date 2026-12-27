@@ -32,14 +32,12 @@ export function RestTimer({ endsAt, seconds, onAdjust, onClose }: {
   }
   return (
     <section className="rest" aria-label="Repos">
+      <div className="rest-fill" style={{ transform: `scaleX(${Math.min(1, left / seconds)})` }} />
       <div className="rest-row">
         <strong role="timer" aria-label="Repos restant">{formatDuration(left)}</strong>
         <button type="button" onClick={() => onAdjust(-15)}>−15 s</button>
         <button type="button" onClick={() => onAdjust(30)}>+30 s</button>
-        <button type="button" onClick={onClose}>Passer le repos</button>
-      </div>
-      <div className="rest-track">
-        <div style={{ width: `${Math.min(100, (left / seconds) * 100)}%` }} />
+        <button type="button" onClick={onClose}>Passer</button>
       </div>
     </section>
   )

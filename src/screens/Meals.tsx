@@ -45,7 +45,7 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
   // Menu de la semaine prochaine créé en premier : celle en cours reste possible.
   const missesThisWeek = !weekOver && menu !== undefined && menu.weekStart > thisMonday
 
-  const views = <Choices label="Partie des repas" options={VIEWS} selected={[view]} onToggle={setView} />
+  const views = <Choices segmented label="Partie des repas" options={VIEWS} selected={[view]} onToggle={setView} />
   const weeks = menus.length > 1 && (
     <Choices
       label="Semaine"

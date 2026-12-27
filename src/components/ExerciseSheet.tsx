@@ -1,5 +1,6 @@
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { CONSTRAINTS, EQUIPMENT, MUSCLE_GROUPS, type Exercise } from '../engines/exercises'
+import { MuscleMap } from './MuscleMap'
 import { Card, Screen } from './Screen'
 
 function Bullets({ items }: { items: string[] }) {
@@ -17,10 +18,20 @@ export function ExerciseSheet({ exercise, onOpen, onBack }: { exercise: Exercise
     <Screen title={exercise.name}>
       <p>
         {MUSCLE_GROUPS[exercise.group]} · {EQUIPMENT[exercise.equipment]}
-        <br />
-        Muscles : {exercise.primary.join(', ')}
-        {exercise.secondary.length > 0 && ` (aide : ${exercise.secondary.join(', ')})`}
       </p>
+      <div className="anatomy">
+        <MuscleMap exercise={exercise} />
+        <dl>
+          <dt className="main">Travaille</dt>
+          <dd>{exercise.primary.join(', ')}</dd>
+          {exercise.secondary.length > 0 && (
+            <>
+              <dt className="help">Aide</dt>
+              <dd>{exercise.secondary.join(', ')}</dd>
+            </>
+          )}
+        </dl>
+      </div>
       {exercise.contraindications.length > 0 && (
         <p className="warning">
           À éviter en cas de problème : {exercise.contraindications.map((c) => CONSTRAINTS[c]).join(', ')}.
@@ -60,7 +71,7 @@ export function ExerciseSheet({ exercise, onOpen, onBack }: { exercise: Exercise
       </Card>
       <p>En cas de douleur, arrête-toi. Demande l’avis d’un médecin avant de débuter et si la douleur persiste.</p>
       <div className="dock">
-        <button type="button" className="primary" onClick={onBack}>
+        <button type="button" className="secondary" onClick={onBack}>
           Retour
         </button>
       </div>

@@ -57,7 +57,7 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
     }),
   })
   return (
-    <Card title="Le mot du coach">
+    <Card title="Le mot du coach" className="coach">
       <p>{message.text}</p>
     </Card>
   )
@@ -67,7 +67,7 @@ export function QuestBoard({ state: { game } }: { state: GameState }) {
   const { quests, streak } = game
   if (quests.length === 0) return null
   return (
-    <>
+    <section className="card quests">
       <h2 className="section">
         Quêtes de la semaine
         {streak.current > 0 && <span className="streak">{plural(streak.current, 'semaine réussie', 'semaines d’affilée')}</span>}
@@ -81,7 +81,7 @@ export function QuestBoard({ state: { game } }: { state: GameState }) {
           target={quest.target}
         />
       ))}
-    </>
+    </section>
   )
 }
 
@@ -95,7 +95,7 @@ export function WeekReportCard({ state: { data, game }, plan }: { state: GameSta
   const following = addDays(start, 7)
   const planned = plan.all.filter((s) => s.programId === plan.program.id && weekStart(s.date) === following).length
   return (
-    <Card title="Bilan de la semaine">
+    <Card title="Bilan de la semaine" icon="sommet">
       <p className="date">Semaine du {formatDate(start)}</p>
       <p className="target">{report.highlight}</p>
       <ul>
