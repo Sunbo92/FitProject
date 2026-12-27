@@ -1,12 +1,21 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Profile } from '../engines/profile'
+import type { Program as GeneratedProgram } from '../engines/program'
 
 // Données de l'utilisateur uniquement. Les exercices et recettes sont des JSON dans src/data.
 // Chaque lot complète les types ; tout changement d'index passe par une nouvelle version().
-export interface Profile { id: number }
-export interface Program { id: number }
-export interface PlannedSession { id: number; date: string; status: 'planned' | 'done' | 'moved' }
+export interface Program extends GeneratedProgram { id: number }
+export interface PlannedSession {
+  id: number
+  programId: number
+  /** Séance type du programme (`SessionTemplate.key`). */
+  templateKey: string
+  week: number
+  date: string
+  status: 'planned' | 'done' | 'moved'
+}
 export interface Session { id: number; date: string }
-export interface Measure { id: number; date: string }
+export interface Measure { id: number; date: string; weightKg?: number }
 export interface WeeklyMenu { id: number; weekStart: string }
 
 // Jeu : le niveau n'est pas stocké, il se calcule depuis le journal d'XP.

@@ -1,0 +1,313 @@
+import { addDays, weekday } from './dates'
+import type { Constraint, Exercise } from './exercises'
+import type { Goal, TrainingSettings } from './profile'
+
+// Moteur de programme : mêmes réponses, même programme. Aucun hasard, aucun accès à la base.
+
+export const PROGRAM_WEEKS = 8
+/** Nombre de séances faites avant de proposer les poids libres (8 semaines à 2 séances). */
+const GUIDED_SESSIONS = 16
+export const WARMUP_MINUTES = 5
+const SECONDS_PER_SET = 40
+/** Trouver la machine, la régler, lire la consigne. */
+const SETUP_SECONDS = 90
+const MIN_EXERCISES = 4
+const MAX_EXERCISES = 6
+const MAX_CARDIO_MINUTES = 15
+
+export interface ProgramExercise {
+  exerciseId: string
+  /** Rôle dans la séance, voir SLOTS. */
+  slot: SlotId
+  sets: number
+  /** Fourchette de répétitions, ou de secondes si l'exercice se mesure en durée. */
+  range: [number, number]
+  restSeconds: number
+  /** Exercice prévu à l'origine, écarté à cause d'une zone sensible. */
+  replaces?: { exerciseId: string; constraints: Constraint[] }
+}
+
+export interface SessionTemplate {
+  key: string
+  name: string
+  exercises: ProgramExercise[]
+  /** Cardio de fin de séance ; absent si la salle n'a pas d'appareil ou si le temps manque. */
+  cardio?: { exerciseId: string; minutes: number }
+  estimatedMinutes: number
+}
+
+export interface Program {
+  startDate: string
+  weeks: number
+  /** Machines guidées en priorité, pour apprendre les gestes. */
+  guided: boolean
+  /** Séances types, à enchaîner dans l'ordre puis en boucle. */
+  templates: SessionTemplate[]
+}
+
+export interface CalendarEntry {
+  date: string
+  status: 'planned'
+  templateKey: string
+  /** Semaine du programme, à partir de 1. */
+  week: number
+}
+
+interface Slot {
+  why: string
+  /** Du plus guidé au plus libre. */
+  candidates: string[]
+  /** Passent en tête une fois les gestes appris. */
+  free?: string[]
+}
+
+const SLOTS = {
+  cuisses: {
+    why: 'Les cuisses sont tes plus gros muscles : c’est ce qui dépense le plus d’énergie.',
+    candidates: ['presse-cuisses', 'goblet-squat', 'hack-squat', 'fentes-halteres', 'step-up', 'squat-barre', 'hip-thrust-machine', 'pont-fessier'],
+    free: ['goblet-squat'],
+  },
+  fessiers: {
+    why: 'Des fessiers solides protègent ton dos et tes genoux.',
+    candidates: ['hip-thrust-machine', 'pont-fessier'],
+    free: ['fentes-halteres'],
+  },
+  quadriceps: {
+    why: 'Il complète le travail des cuisses.',
+    candidates: ['leg-extension', 'step-up', 'goblet-squat', 'squat-barre', 'abducteurs'],
+  },
+  ischios: {
+    why: 'L’arrière des cuisses équilibre l’avant et stabilise les genoux.',
+    candidates: ['leg-curl-assis', 'leg-curl-allonge', 'sdt-roumain-halteres'],
+    free: ['sdt-roumain-halteres'],
+  },
+  hanches: {
+    why: 'Les côtés des hanches stabilisent le bassin quand tu marches ou montes un escalier.',
+    candidates: ['abducteurs', 'adducteurs'],
+  },
+  mollets: {
+    why: 'Des mollets toniques aident les chevilles à chaque pas.',
+    candidates: ['mollets-presse', 'mollets-debout'],
+  },
+  pectoraux: {
+    why: 'Le mouvement de base pour pousser : pectoraux, épaules et triceps ensemble.',
+    candidates: ['chest-press', 'developpe-couche-halteres', 'developpe-couche-barre', 'pompes-inclinees'],
+    free: ['developpe-couche-halteres'],
+  },
+  'haut-pectoraux': {
+    why: 'Un angle différent pour les pectoraux, sans répéter la même séance.',
+    candidates: ['chest-press', 'developpe-incline-halteres', 'pompes-inclinees'],
+    free: ['developpe-incline-halteres'],
+  },
+  epaules: {
+    why: 'Pousser vers le haut renforce les épaules, utiles pour porter et ranger en hauteur.',
+    candidates: ['shoulder-press-machine', 'developpe-epaules-halteres', 'chest-press', 'pompes-inclinees'],
+    free: ['developpe-epaules-halteres'],
+  },
+  'cote-epaules': {
+    why: 'Il cible le côté des épaules, peu sollicité par les autres exercices.',
+    candidates: ['elevations-laterales-machine', 'elevations-laterales', 'rotation-externe-poulie'],
+  },
+  posture: {
+    why: 'L’arrière des épaules corrige la posture de quelqu’un souvent assis.',
+    candidates: ['reverse-pec-deck', 'face-pull', 'rowing-banc-incline'],
+    free: ['face-pull'],
+  },
+  'dos-horizontal': {
+    why: 'Tirer vers soi muscle le milieu du dos et redresse la posture.',
+    candidates: ['rowing-machine', 'tirage-horizontal', 'rowing-haltere', 'rowing-banc-incline'],
+    free: ['rowing-haltere'],
+  },
+  'dos-vertical': {
+    why: 'Tirer de haut en bas élargit le dos et fait aussi travailler les biceps.',
+    candidates: ['tirage-vertical', 'traction-assistee', 'tirage-vertical-serre', 'rowing-machine', 'rowing-haltere', 'rowing-banc-incline'],
+  },
+  biceps: {
+    why: 'Des biceps plus forts t’aident dans tous les exercices de tirage.',
+    candidates: ['curl-machine', 'curl-poulie', 'curl-halteres'],
+    free: ['curl-halteres'],
+  },
+  triceps: {
+    why: 'Des triceps plus forts t’aident dans tous les exercices de poussée.',
+    candidates: ['triceps-poulie', 'triceps-machine', 'triceps-nuque'],
+  },
+  gainage: {
+    why: 'Un tronc solide protège le dos dans tous les autres exercices.',
+    candidates: ['planche', 'dead-bug'],
+  },
+  'gainage-controle': {
+    why: 'Il apprend à garder le bassin stable pendant que bras et jambes bougent.',
+    candidates: ['dead-bug', 'bird-dog'],
+    free: ['pallof-press'],
+  },
+  complement: {
+    why: 'Il complète la séance avec le matériel disponible.',
+    candidates: ['bird-dog', 'dead-bug', 'planche', 'pallof-press', 'curl-halteres', 'curl-poulie', 'curl-machine', 'pont-fessier'],
+  },
+} satisfies Record<string, Slot>
+
+export type SlotId = keyof typeof SLOTS
+
+export function slotReason(slot: SlotId): string {
+  return SLOTS[slot].why
+}
+
+interface Blueprint {
+  key: string
+  name: string
+  /** Par ordre d'importance : une séance courte garde les premiers. */
+  slots: SlotId[]
+}
+
+const FULL_BODY: Blueprint[] = [
+  { key: 'corps-a', name: 'Corps entier A', slots: ['cuisses', 'pectoraux', 'dos-horizontal', 'gainage', 'ischios', 'posture'] },
+  { key: 'corps-b', name: 'Corps entier B', slots: ['fessiers', 'dos-vertical', 'epaules', 'gainage-controle', 'quadriceps', 'triceps'] },
+]
+
+const UPPER_LOWER: Blueprint[] = [
+  { key: 'haut-a', name: 'Haut du corps A', slots: ['pectoraux', 'dos-horizontal', 'cote-epaules', 'gainage', 'triceps', 'biceps'] },
+  { key: 'bas-a', name: 'Bas du corps A', slots: ['cuisses', 'ischios', 'gainage-controle', 'hanches', 'mollets', 'fessiers'] },
+  { key: 'haut-b', name: 'Haut du corps B', slots: ['dos-vertical', 'haut-pectoraux', 'posture', 'gainage-controle', 'epaules', 'biceps'] },
+  { key: 'bas-b', name: 'Bas du corps B', slots: ['fessiers', 'quadriceps', 'gainage', 'ischios', 'cuisses', 'mollets'] },
+]
+
+const CORE_SLOTS: SlotId[] = ['gainage', 'gainage-controle', 'complement']
+
+interface Dosage {
+  compound: [number, number]
+  isolation: [number, number]
+  minCardio: number
+}
+
+const DOSAGE: Record<Goal, Dosage> = {
+  perte: { compound: [8, 12], isolation: [10, 15], minCardio: 10 },
+  forme: { compound: [10, 15], isolation: [12, 15], minCardio: 10 },
+  muscle: { compound: [8, 12], isolation: [8, 12], minCardio: 5 },
+}
+
+/** Fourchette en secondes pour les exercices tenus. */
+const HOLD_RANGE: [number, number] = [20, 40]
+
+function exerciseSeconds({ sets, restSeconds }: ProgramExercise): number {
+  return SETUP_SECONDS + sets * SECONDS_PER_SET + (sets - 1) * restSeconds
+}
+
+/** Durée estimée, échauffement et cardio compris. */
+export function estimateMinutes(exercises: ProgramExercise[], cardioMinutes: number): number {
+  const seconds = exercises.reduce((total, exercise) => total + exerciseSeconds(exercise), 0)
+  return Math.round(WARMUP_MINUTES + seconds / 60 + cardioMinutes)
+}
+
+function buildTemplate(
+  blueprint: Blueprint,
+  settings: TrainingSettings,
+  guided: boolean,
+  library: Map<string, Exercise>,
+): SessionTemplate {
+  const dosage = DOSAGE[settings.goal]
+  const used = new Set<string>()
+  const blockedBy = (exercise: Exercise) => exercise.contraindications.filter((c) => settings.constraints.includes(c))
+  const available = (exercise: Exercise) =>
+    exercise.equipment === 'poids-du-corps' || settings.equipment.includes(exercise.equipment)
+
+  function pick(slotId: SlotId): ProgramExercise | null {
+    const slot: Slot = SLOTS[slotId]
+    const ids = new Set([...(guided ? [] : (slot.free ?? [])), ...slot.candidates])
+    let ruledOut: ProgramExercise['replaces']
+    for (const id of ids) {
+      const exercise = library.get(id)!
+      if (used.has(id) || !available(exercise)) continue
+      const constraints = blockedBy(exercise)
+      if (constraints.length > 0) {
+        ruledOut ??= { exerciseId: id, constraints }
+        continue
+      }
+      used.add(id)
+      return {
+        exerciseId: id,
+        slot: slotId,
+        sets: settings.sessionMinutes === 30 ? 2 : 3,
+        range: exercise.measure === 'time' ? HOLD_RANGE : exercise.compound ? dosage.compound : dosage.isolation,
+        restSeconds: exercise.compound ? 120 : 90,
+        ...(ruledOut && { replaces: ruledOut }),
+      }
+    }
+    return null
+  }
+
+  const hasCardio = settings.equipment.includes('cardio')
+  const minCardio = hasCardio ? Math.min(dosage.minCardio, settings.sessionMinutes === 60 ? 10 : 5) : 0
+  const queue: SlotId[] = [...blueprint.slots, ...Array<SlotId>(MAX_EXERCISES).fill('complement')]
+  const exercises: ProgramExercise[] = []
+  for (const slotId of queue) {
+    if (exercises.length === MAX_EXERCISES) break
+    const next = pick(slotId)
+    if (!next) continue
+    const fits = estimateMinutes([...exercises, next], minCardio) <= settings.sessionMinutes
+    if (!fits && exercises.length >= MIN_EXERCISES) break
+    exercises.push(next)
+  }
+  // Les mouvements complets d'abord, tant qu'on est frais ; le gainage en dernier, car un tronc fatigué protège moins le dos.
+  const rank = (exercise: ProgramExercise) =>
+    CORE_SLOTS.includes(exercise.slot) ? 2 : library.get(exercise.exerciseId)!.compound ? 0 : 1
+  const ordered = exercises.toSorted((a, b) => rank(a) - rank(b))
+
+  const spare = settings.sessionMinutes - estimateMinutes(ordered, 0)
+  const cardioMinutes = hasCardio ? Math.min(MAX_CARDIO_MINUTES, Math.floor(spare / 5) * 5) : 0
+  // Marche inclinée et vélo n'ont aucune contre-indication dans la bibliothèque.
+  const cardioId = blueprint.key.endsWith('a') ? 'marche-inclinee' : 'velo'
+  return {
+    key: blueprint.key,
+    name: blueprint.name,
+    exercises: ordered,
+    ...(cardioMinutes > 0 && { cardio: { exerciseId: cardioId, minutes: cardioMinutes } }),
+    estimatedMinutes: estimateMinutes(ordered, cardioMinutes),
+  }
+}
+
+/** Programme de 8 semaines : corps entier A/B jusqu'à 3 séances, haut/bas à partir de 4. */
+export function generateProgram(
+  settings: TrainingSettings,
+  library: Map<string, Exercise>,
+  startDate: string,
+  guided = true,
+): Program {
+  const blueprints = settings.trainingDays.length >= 4 ? UPPER_LOWER : FULL_BODY
+  return {
+    startDate,
+    weeks: PROGRAM_WEEKS,
+    guided,
+    templates: blueprints.map((blueprint) => buildTemplate(blueprint, settings, guided, library)),
+  }
+}
+
+export function isGuidedPhase(sessionsDone: number): boolean {
+  return sessionsDone < GUIDED_SESSIONS
+}
+
+/** Une séance par jour choisi à partir de la date de début, séances types en alternance. */
+export function generateCalendar(program: Program, trainingDays: number[]): CalendarEntry[] {
+  const entries: CalendarEntry[] = []
+  const total = trainingDays.length * program.weeks
+  for (let date = program.startDate; entries.length < total; date = addDays(date, 1)) {
+    if (!trainingDays.includes(weekday(date))) continue
+    entries.push({
+      date,
+      status: 'planned',
+      templateKey: program.templates[entries.length % program.templates.length].key,
+      week: Math.floor(entries.length / trainingDays.length) + 1,
+    })
+  }
+  return entries
+}
+
+/** Vrai si deux séances corps entier se suivent sans jour de repos. */
+export function lacksRest(trainingDays: number[]): boolean {
+  return trainingDays.length <= 3 && trainingDays.some((day) => trainingDays.includes((day + 1) % 7))
+}
+
+export function describeSets(exercise: ProgramExercise, measure: Exercise['measure']): string {
+  const [min, max] = exercise.range
+  return `${exercise.sets} × ${min} à ${max} ${measure === 'time' ? 'secondes' : 'répétitions'}`
+}
+

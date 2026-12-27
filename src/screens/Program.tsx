@@ -1,20 +1,89 @@
 import { useState } from 'react'
 import { ExerciseLibrary } from '../components/ExerciseLibrary'
 import { Card, Screen } from '../components/Screen'
+import { SessionDetail } from '../components/SessionDetail'
+import { usePlan } from '../components/usePlan'
+import { db } from '../db/db'
+import { createProgram, type CurrentPlan } from '../db/program'
+import { formatDate, toIsoDate } from '../engines/dates'
+import { GOALS } from '../engines/profile'
+import type { SessionTemplate } from '../engines/program'
+import type { ScreenProps } from './types'
 
-export function Program() {
+function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionTemplate) => void }) {
+  const { profile, program, upcoming } = plan
+  const templateOf = (key: string) => program.templates.find((template) => template.key === key)!
+  const week = upcoming[0]?.week
+  const today = toIsoDate(new Date())
+  return (
+    <>
+      <p>
+        {GOALS[profile.goal]} · {profile.trainingDays.length} séances par semaine · {program.weeks} semaines.{' '}
+        {program.guided
+          ? 'On commence surtout sur des machines guidées, plus sûres pour apprendre les gestes.'
+          : 'Tu connais les gestes : les poids libres arrivent.'}
+      </p>
+      {week === undefined ? (
+        <Card title="Programme terminé">
+          <p>Tes {program.weeks} semaines sont passées. On enchaîne avec la suite.</p>
+          <button type="button" className="primary" onClick={() => void createProgram(db, profile, today, today)}>
+            Créer la suite
+          </button>
+        </Card>
+      ) : (
+        <Card title={`Semaine ${week} sur ${program.weeks}`}>
+          {upcoming
+            .filter((session) => session.week === week)
+            .map((session) => {
+              const template = templateOf(session.templateKey)
+              return (
+                <button key={session.id} type="button" className="row" onClick={() => onOpen(template)}>
+                  <span className="date">{formatDate(session.date)}</span>
+                  <small>
+                    {template.name} · {template.exercises.length} exercices · {template.estimatedMinutes} min
+                  </small>
+                </button>
+              )
+            })}
+        </Card>
+      )}
+      <Card title="Tes séances types">
+        <p>Elles s’enchaînent dans cet ordre, puis on recommence.</p>
+        {program.templates.map((template) => (
+          <button key={template.key} type="button" className="row" onClick={() => onOpen(template)}>
+            {template.name}
+            <small>
+              {template.exercises.length} exercices · {template.estimatedMinutes} min
+            </small>
+          </button>
+        ))}
+      </Card>
+    </>
+  )
+}
+
+export function Program({ onQuestionnaire }: ScreenProps) {
   const [library, setLibrary] = useState(false)
+  const [opened, setOpened] = useState<SessionTemplate | null>(null)
+  const plan = usePlan()
   if (library) return <ExerciseLibrary onClose={() => setLibrary(false)} />
+  if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} />
   return (
     <Screen title="Programme">
+      {plan && <Plan plan={plan} onOpen={setOpened} />}
+      {plan === null && (
+        <Card title="Pas encore de programme">
+          <p>Réponds à quelques questions et je prépare tes 8 premières semaines.</p>
+          <button type="button" className="primary" onClick={onQuestionnaire}>
+            Créer mon programme
+          </button>
+        </Card>
+      )}
       <Card title="Exercices">
         <p>Comment régler chaque machine, faire le geste et par quoi le remplacer.</p>
-        <button type="button" className="primary" onClick={() => setLibrary(true)}>
+        <button type="button" className={plan === null ? 'secondary' : 'primary'} onClick={() => setLibrary(true)}>
           Voir les exercices
         </button>
-      </Card>
-      <Card title="Bientôt ici">
-        <p>Ton calendrier de séances.</p>
       </Card>
     </Screen>
   )

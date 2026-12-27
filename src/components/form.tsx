@@ -1,0 +1,51 @@
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
+
+/** Boutons à bascule : un seul choix ou plusieurs, selon ce que fait `onToggle`. */
+export function Choices<T extends string | number>({ label, options, selected, onToggle }: {
+  label: string
+  options: readonly (readonly [T, string])[]
+  selected: readonly T[]
+  onToggle: (value: T) => void
+}) {
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {options.map(([value, text]) => (
+        <button key={value} type="button" aria-pressed={selected.includes(value)} onClick={() => onToggle(value)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Field({ label, error, unit, ...input }: { label: string; error?: string; unit?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {label}
+        {unit && ` (${unit})`}
+      </label>
+      <input id={id} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-erreur` : undefined} {...input} />
+      {error && (
+        <small id={`${id}-erreur`} className="warning">
+          {error}
+        </small>
+      )}
+    </div>
+  )
+}
+
+export function Question({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="question">
+      <h2>{title}</h2>
+      {hint && <p>{hint}</p>}
+      {children}
+    </section>
+  )
+}
+
+export function toggle<T>(list: readonly T[], value: T): T[] {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
+}

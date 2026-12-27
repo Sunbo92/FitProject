@@ -1,0 +1,67 @@
+import type { Constraint, Equipment } from './exercises'
+
+export const GOALS = { perte: 'Perte de graisse', forme: 'Remise en forme', muscle: 'Prise de muscle' } as const
+export const SEXES = { femme: 'Femme', homme: 'Homme' } as const
+export const SESSION_MINUTES = [30, 45, 60] as const
+/** Le poids du corps est toujours disponible, il n'est pas demandé. */
+export const GYM_EQUIPMENT = ['machine', 'poulie', 'halteres', 'barre', 'cardio'] as const satisfies Equipment[]
+/** Sans l'un d'eux, aucun exercice de tirage pour le dos n'est possible. */
+const PULL_EQUIPMENT: Equipment[] = ['machine', 'poulie', 'halteres']
+
+export type Goal = keyof typeof GOALS
+export type Sex = keyof typeof SEXES
+export type SessionMinutes = (typeof SESSION_MINUTES)[number]
+
+/** Ce qui détermine le programme : s'il ne change pas, le programme reste en place. */
+export interface TrainingSettings {
+  goal: Goal
+  /** 0 = lundi … 6 = dimanche, triés. */
+  trainingDays: number[]
+  sessionMinutes: SessionMinutes
+  equipment: Equipment[]
+  constraints: Constraint[]
+}
+
+export interface Profile extends TrainingSettings {
+  id: number
+  sex: Sex
+  birthYear: number
+  heightCm: number
+  /** Dernier poids déclaré dans le questionnaire ; l'historique des pesées est dans `measures`. */
+  weightKg: number
+  /** Raison personnelle de s'y mettre, rappelée par le coach. */
+  why: string
+  /** Objectif chiffré à 12 semaines. */
+  target: string
+  food: { servings: number; excluded: string[] }
+}
+
+export type BodyFields = Pick<Profile, 'birthYear' | 'heightCm' | 'weightKg'>
+
+/** Message d'erreur par champ, vide si tout est plausible. */
+export function checkBody(body: BodyFields, currentYear: number): Partial<Record<keyof BodyFields, string>> {
+  const errors: Partial<Record<keyof BodyFields, string>> = {}
+  const outside = (value: number, min: number, max: number) => !(value >= min && value <= max)
+  if (!Number.isInteger(body.birthYear) || outside(body.birthYear, currentYear - 90, currentYear - 16)) {
+    errors.birthYear = `Entre ${currentYear - 90} et ${currentYear - 16}`
+  }
+  if (outside(body.heightCm, 120, 230)) errors.heightCm = 'Entre 120 et 230 cm'
+  if (outside(body.weightKg, 35, 250)) errors.weightKg = 'Entre 35 et 250 kg'
+  return errors
+}
+
+export function canTrainWith(equipment: Equipment[]): boolean {
+  return equipment.some((item) => PULL_EQUIPMENT.includes(item))
+}
+
+export function sameTraining(a: TrainingSettings, b: TrainingSettings): boolean {
+  const key = (s: TrainingSettings) =>
+    JSON.stringify([
+      s.goal,
+      s.sessionMinutes,
+      [...s.trainingDays].sort(),
+      [...s.equipment].sort(),
+      [...s.constraints].sort(),
+    ])
+  return key(a) === key(b)
+}
