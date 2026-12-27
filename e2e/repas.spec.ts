@@ -38,17 +38,19 @@ test('ouvre une fiche recette et ajuste les portions', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Repas' })).toBeVisible()
 })
 
-test('compose un menu, change un repas et garde les courses cochées', async ({ page }) => {
+test('compose les dîners de la semaine, en change un et garde les courses cochées', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2035-01-01T10:00:00'))
   await answer(page)
   await page.getByRole('button', { name: 'Créer mon menu' }).click()
-  await expect(page.getByText(/kcal sur \d+ et \d+ g de protéines sur \d+/)).toBeVisible()
+  await expect(page.getByText(/soit 35 % de tes besoins du jour/)).toBeVisible()
+  await expect(page.locator('.meal')).toHaveCount(5)
 
-  await page.getByRole('button', { name: 'Changer : Dîner' }).click()
+  await page.getByRole('button', { name: 'Changer : mercredi 3 janvier' }).click()
   const option = page.locator('.row').first()
   const name = (await option.innerText()).split('\n')[0]
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Changer de repas')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Changer de dîner')
   await option.click()
-  await page.getByRole('button', { name: `Dîner ${name}` }).click()
+  await page.getByRole('button', { name: `mercredi 3 janvier ${name}` }).click()
   await expect(page.getByText(/^Pour 2 personnes\. Ta part : \d+ % du plat\.$/)).toBeVisible()
   await page.getByRole('button', { name: '‹ Menu' }).click()
 
@@ -64,9 +66,10 @@ test('compose un menu, change un repas et garde les courses cochées', async ({ 
   await expect(page.getByText(/Il en faut .* pour ce menu/)).toHaveCount(1)
 })
 
-test('prépare la semaine suivante et refait un menu', async ({ page }) => {
+test('le week-end, prévoit la semaine suivante, puis celle d’après', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2035-01-06T10:00:00'))
   await answer(page)
-  await page.getByRole('button', { name: 'Demain' }).click()
+  await expect(page.getByText('Menu à partir du lundi 8 janvier.')).toBeVisible()
   await page.getByRole('button', { name: 'Créer mon menu' }).click()
   await page.getByRole('button', { name: 'Préparer la semaine suivante' }).click()
   await expect(page.getByRole('group', { name: 'Semaine' }).getByRole('button')).toHaveCount(2)

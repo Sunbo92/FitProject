@@ -66,7 +66,7 @@ interface Slot {
 const SLOTS = {
   cuisses: {
     why: 'Les cuisses sont tes plus gros muscles : c’est ce qui dépense le plus d’énergie.',
-    candidates: ['presse-cuisses', 'goblet-squat', 'hack-squat', 'fentes-halteres', 'step-up', 'squat-barre', 'hip-thrust-machine', 'pont-fessier'],
+    candidates: ['presse-cuisses', 'goblet-squat', 'hack-squat', 'fentes-halteres', 'step-up', 'hip-thrust-machine', 'pont-fessier'],
     free: ['goblet-squat'],
   },
   fessiers: {
@@ -76,7 +76,7 @@ const SLOTS = {
   },
   quadriceps: {
     why: 'Il complète le travail des cuisses.',
-    candidates: ['leg-extension', 'step-up', 'goblet-squat', 'squat-barre', 'abducteurs'],
+    candidates: ['leg-extension', 'step-up', 'goblet-squat', 'abducteurs'],
   },
   ischios: {
     why: 'L’arrière des cuisses équilibre l’avant et stabilise les genoux.',
@@ -93,18 +93,16 @@ const SLOTS = {
   },
   pectoraux: {
     why: 'Le mouvement de base pour pousser : pectoraux, épaules et triceps ensemble.',
-    candidates: ['chest-press', 'developpe-couche-halteres', 'developpe-couche-barre', 'pompes-inclinees'],
-    free: ['developpe-couche-halteres'],
+    candidates: ['chest-press', 'pompes-inclinees'],
   },
   'haut-pectoraux': {
     why: 'Un angle différent pour les pectoraux, sans répéter la même séance.',
-    candidates: ['chest-press', 'developpe-incline-halteres', 'pompes-inclinees'],
-    free: ['developpe-incline-halteres'],
+    candidates: ['chest-press', 'pompes-inclinees'],
+    free: ['ecarte-poulie'],
   },
   epaules: {
     why: 'Pousser vers le haut renforce les épaules, utiles pour porter et ranger en hauteur.',
-    candidates: ['shoulder-press-machine', 'developpe-epaules-halteres', 'chest-press', 'pompes-inclinees'],
-    free: ['developpe-epaules-halteres'],
+    candidates: ['shoulder-press-machine', 'chest-press', 'pompes-inclinees'],
   },
   'cote-epaules': {
     why: 'Il cible le côté des épaules, peu sollicité par les autres exercices.',
@@ -210,7 +208,7 @@ function buildTemplate(
   const used = new Set<string>()
   const blockedBy = (exercise: Exercise) => exercise.contraindications.filter((c) => settings.constraints.includes(c))
   const available = (exercise: Exercise) =>
-    exercise.equipment === 'poids-du-corps' || settings.equipment.includes(exercise.equipment)
+    !exercise.spotter && (exercise.equipment === 'poids-du-corps' || settings.equipment.includes(exercise.equipment))
 
   function pick(slotId: SlotId): ProgramExercise | null {
     const slot: Slot = SLOTS[slotId]
@@ -283,6 +281,11 @@ export function generateProgram(
   }
 }
 
+/** Vrai pour un programme créé avant que les exercices avec pareur soient écartés. */
+export function needsSpotter(program: Program, library: Map<string, Exercise>): boolean {
+  return program.templates.some((template) => template.exercises.some((e) => library.get(e.exerciseId)?.spotter))
+}
+
 export function isGuidedPhase(sessionsDone: number): boolean {
   return sessionsDone < GUIDED_SESSIONS
 }
@@ -292,9 +295,9 @@ export const isDeloadWeek = (week: number) => week % BLOCK_WEEKS === 0
 /** Boss de fin de bloc : la dernière séance prévue de la semaine allégée, faite à charge normale. */
 export function isBossSession(
   session: { week: number; date: string },
-  upcoming: { week: number; date: string }[],
+  pending: { week: number; date: string }[],
 ): boolean {
-  return isDeloadWeek(session.week) && !upcoming.some((other) => other.week === session.week && other.date > session.date)
+  return isDeloadWeek(session.week) && !pending.some((other) => other.week === session.week && other.date > session.date)
 }
 
 /** Une séance par jour choisi à partir de la date de début, séances types en alternance. */

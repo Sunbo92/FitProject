@@ -32,6 +32,8 @@ export interface Exercise {
   measure: 'reps' | 'time'
   /** Plusieurs articulations : repos plus long. */
   compound: boolean
+  /** Demande un pareur (ou une cage) quand la charge monte : jamais proposé par le coach, consultable dans la bibliothèque. */
+  spotter?: true
   primary: string[]
   secondary: string[]
   /** Zones sensibles pour lesquelles l'exercice est à éviter. */

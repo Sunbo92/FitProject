@@ -2,17 +2,20 @@ import { describe, expect, it } from 'vitest'
 import ingredientsJson from '../data/ingredients.json'
 import recipesJson from '../data/recipes.json'
 import {
-  AISLES, alternatives, candidatesFor, dayNutrition, generateMenu, isOnTarget, MAX_USES, menuTarget,
-  roundForShopping, shoppingList, SLOTS, WEEKLY_LIMITS, type Menu, type MenuData, type Target,
+  AISLES, alternatives, dinnerDates, dinnerNutrition, dinnerTarget, generateMenu, isOnTarget, mondayOf,
+  roundForShopping, shoppingList, WEEKLY_LIMITS, type Menu, type MenuData, type MenuRequest, type Target,
 } from './menu'
 import { dailyNeeds, isAllowed, type Body } from './nutrition'
 import { FOODS } from './profile'
 
 const data: MenuData = { recipes: recipesJson, ingredients: ingredientsJson }
+const DATES = dinnerDates('2001-01-01', '2001-01-01')
+const TARGET: Target = { calories: 730, protein: 50 }
+const make = (request: Partial<MenuRequest> = {}) => generateMenu({ ...data, dates: DATES, target: TARGET, excluded: [], seed: 1, ...request })
 const recipe = (id: string) => data.recipes.find((item) => item.id === id)!
-const ids = (menu: Menu) => menu.days.flatMap((day) => SLOTS.map((slot) => day[slot]))
-const uses = (menu: Menu) => Math.max(...ids(menu).map((id) => ids(menu).filter((other) => other === id).length))
-const offTarget = (menu: Menu, target: Target) => menu.days.filter((day) => !isOnTarget(dayNutrition(day, menu.portion, data), target))
+const ids = (menu: Menu) => menu.dinners.map((dinner) => dinner.recipeId)
+const offTarget = (menu: Menu, target: Target) =>
+  menu.dinners.filter((dinner) => !isOnTarget(dinnerNutrition(recipe(dinner.recipeId), dinner.portion, data), target))
 
 // Corps d'exemple arbitraires, du plus léger au plus lourd.
 const BODIES = (['femme', 'homme'] as const).flatMap((sex) =>
@@ -22,84 +25,76 @@ const TARGETS = BODIES.flatMap((body) =>
   (['perte', 'forme', 'muscle'] as const).flatMap((goal) =>
     (['leger', 'modere'] as const).map((activity) => {
       const full: Body = { ...body, goal, activity }
-      return { name: `${body.sex} ${body.weightKg} kg ${body.age} ans, ${goal}, ${activity}`, target: menuTarget(dailyNeeds(full)) }
+      return { name: `${body.sex} ${body.weightKg} kg ${body.age} ans, ${goal}, ${activity}`, target: dinnerTarget(dailyNeeds(full)) }
     })))
-const TARGET: Target = { calories: 2080, protein: 144 }
 
-describe('menu de la semaine', () => {
-  it.each(TARGETS)('$name : 7 jours dans la cible, aucun plat plus de deux fois', ({ target }) => {
-    const menu = generateMenu({ ...data, target, excluded: [], seed: 1 })
-    expect(menu.days).toHaveLength(7)
+describe('dîners de la semaine', () => {
+  it('vont du lundi au vendredi, à partir d’aujourd’hui', () => {
+    expect(mondayOf('2001-01-07')).toBe('2001-01-01')
+    expect(DATES).toEqual(['2001-01-01', '2001-01-02', '2001-01-03', '2001-01-04', '2001-01-05'])
+    expect(dinnerDates('2001-01-01', '2001-01-04')).toEqual(['2001-01-04', '2001-01-05'])
+    expect(dinnerDates('2001-01-01', '2001-01-06')).toEqual([])
+  })
+
+  it('visent 35 % des besoins du jour, jamais calculés sous 1200 kcal', () => {
+    expect(dinnerTarget({ calories: 2000, protein: 140 })).toEqual({ calories: 700, protein: 49 })
+    expect(dinnerTarget({ calories: 900, protein: 100 })).toEqual({ calories: 420, protein: 35 })
+  })
+
+  it.each(TARGETS)('$name : 5 dîners différents dans la cible', ({ target }) => {
+    const menu = make({ target })
+    expect(menu.dinners.map((dinner) => dinner.date)).toEqual(DATES)
     expect(offTarget(menu, target)).toEqual([])
-    expect(uses(menu)).toBeLessThanOrEqual(MAX_USES)
+    expect(new Set(ids(menu)).size).toBe(5)
     for (const { ingredients, meals } of WEEKLY_LIMITS) {
       expect(ids(menu).filter((id) => recipe(id).ingredients.some((item) => ingredients.includes(item.id))).length).toBeLessThanOrEqual(meals)
     }
-    for (const day of menu.days) {
-      expect(day.dejeuner).not.toBe(day.diner)
-      for (const slot of SLOTS) expect(recipe(day[slot]).meals).toContain(slot)
-    }
+    for (const id of ids(menu)) expect(recipe(id).meals).toContain('diner')
   })
 
   it.each(FOODS)('sans %s : l’aliment est absent et la cible tenue', (food) => {
-    const menu = generateMenu({ ...data, target: TARGET, excluded: [food], seed: 2 })
+    const menu = make({ excluded: [food], seed: 2 })
     expect(ids(menu).filter((id) => !isAllowed(recipe(id), data.ingredients, [food]))).toEqual([])
     expect(offTarget(menu, TARGET)).toEqual([])
   })
 
-  it('reste possible quand tout est exclu, sans aliment interdit', () => {
+  it('restent possibles quand tout est exclu, sans aliment interdit', () => {
     const excluded = [...FOODS]
-    const menu = generateMenu({ ...data, target: TARGET, excluded, seed: 3 })
+    const menu = make({ excluded, seed: 3 })
+    expect(menu.dinners).toHaveLength(5)
     expect(ids(menu).every((id) => isAllowed(recipe(id), data.ingredients, excluded))).toBe(true)
   })
 
-  it('est reproductible, et change avec la graine', () => {
-    const make = (seed: number) => generateMenu({ ...data, target: TARGET, excluded: [], seed })
-    expect(make(4)).toEqual(make(4))
-    expect(make(4).days).not.toEqual(make(5).days)
+  it('sont reproductibles, et changent avec la graine', () => {
+    expect(make({ seed: 4 })).toEqual(make({ seed: 4 }))
+    expect(make({ seed: 4 })).not.toEqual(make({ seed: 5 }))
   })
 
-  it('réutilise les ingrédients frais', () => {
-    const fresh = (menuIds: string[]) =>
-      new Set(menuIds.flatMap((id) => recipe(id).ingredients.map((i) => i.id)).filter((id) => !['Épicerie', 'Surgelés'].includes(data.ingredients[id].aisle))).size
-    const everything = fresh(data.recipes.map((item) => item.id))
-    const sizes = [1, 2, 3, 4, 5].map((seed) => fresh(ids(generateMenu({ ...data, target: TARGET, excluded: [], seed }))))
-    expect(Math.max(...sizes)).toBeLessThan(everything * 0.7)
-  })
-
-  it('garde les jours passés et varie d’une semaine à l’autre', () => {
-    const first = generateMenu({ ...data, target: TARGET, excluded: [], seed: 6 })
-    const redone = generateMenu({ ...data, target: TARGET, excluded: [], seed: 7, locked: first.days.slice(0, 3) })
-    expect(redone.days.slice(0, 3)).toEqual(first.days.slice(0, 3))
-    expect(uses(redone)).toBeLessThanOrEqual(MAX_USES)
-    const second = generateMenu({ ...data, target: TARGET, excluded: [], seed: 8, recent: ids(first) })
-    const common = new Set(ids(second).filter((id) => ids(first).includes(id)))
-    expect(common.size).toBeLessThan(new Set(ids(second)).size / 2)
-  })
-
-  it('ne descend pas sous 1200 kcal', () => {
-    expect(menuTarget({ calories: 900, protein: 70 })).toEqual({ calories: 1200, protein: 70 })
+  it('gardent les soirs passés et varient d’une semaine à l’autre', () => {
+    const first = make({ seed: 6 })
+    const redone = make({ seed: 7, locked: first.dinners.slice(0, 2) })
+    expect(redone.dinners.slice(0, 2)).toEqual(first.dinners.slice(0, 2))
+    expect(new Set(ids(redone)).size).toBe(5)
+    expect(ids(make({ seed: 8, recent: ids(first) })).filter((id) => ids(first).includes(id))).toEqual([])
   })
 })
 
-describe('remplacement d’un repas', () => {
-  const menu = generateMenu({ ...data, target: TARGET, excluded: ['Porc'], seed: 9 })
-
-  it.each(SLOTS)('%s : propose des recettes permises, celles qui tiennent la cible d’abord', (slot) => {
-    const list = alternatives(menu, 2, slot, TARGET, ['Porc'], data)
-    expect(list.length).toBeGreaterThan(0)
-    expect(list.map((item) => item.onTarget)).toEqual(list.map((item) => item.onTarget).sort((a, b) => Number(b) - Number(a)))
+describe('remplacement d’un dîner', () => {
+  it('propose des recettes permises et absentes du menu, celles qui tiennent la cible d’abord', () => {
+    const menu = make({ excluded: ['Porc'], seed: 9 })
+    const list = alternatives(menu, DATES[2], TARGET, ['Porc'], data)
+    expect(list.length).toBeGreaterThan(5)
+    expect(list[0].onTarget).toBe(true)
+    const flags = list.map((item) => Number(item.onTarget))
+    expect(flags).toEqual([...flags].sort((a, b) => b - a))
     for (const { recipe: option } of list) {
-      expect(candidatesFor(slot, data, ['Porc'])).toContain(option)
-      expect(SLOTS.map((s) => menu.days[2][s])).not.toContain(option.id)
-      const days = menu.days.map((day, index) => (index === 2 ? { ...day, [slot]: option.id } : day))
-      expect(uses({ ...menu, days })).toBeLessThanOrEqual(MAX_USES)
+      expect(isAllowed(option, data.ingredients, ['Porc'])).toBe(true)
+      expect(ids(menu)).not.toContain(option.id)
     }
   })
 })
 
 describe('liste de courses', () => {
-  const day = { 'petit-dejeuner': 'a', dejeuner: 'b', diner: 'b', collation: 'a' }
   const small: MenuData = {
     ingredients: {
       riz: { name: 'Riz', aisle: 'Épicerie', unit: 'g', kcal: 0, protein: 0 },
@@ -110,7 +105,7 @@ describe('liste de courses', () => {
       { id: 'b', name: 'B', meals: [], minutes: 1, tags: [], steps: [], ingredients: [{ id: 'riz', qty: 60 }, { id: 'oeuf', qty: 1 }] },
     ],
   }
-  const menu: Menu = { days: [day], portion: 1.25 }
+  const menu: Menu = { dinners: ['a', 'b', 'b', 'a'].map((recipeId, i) => ({ date: DATES[i], recipeId, portion: 1.25 })) }
 
   it('additionne ta part et une portion par autre convive', () => {
     // Œufs : 4 × 2,25 = 9 ; riz : 120 × 2,25 = 270, arrondi à 300.
@@ -138,7 +133,7 @@ describe('liste de courses', () => {
   })
 
   it('couvre tous les ingrédients d’un vrai menu et connaît tous les rayons', () => {
-    const real = generateMenu({ ...data, target: TARGET, excluded: [], seed: 10 })
+    const real = make({ seed: 10 })
     const expected = new Set(ids(real).flatMap((id) => recipe(id).ingredients.map((item) => item.id)))
     const listed = shoppingList(real, 2, data).aisles.flatMap((aisle) => aisle.items.map((item) => item.id))
     expect(new Set(listed)).toEqual(expected)

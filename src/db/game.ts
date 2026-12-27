@@ -6,8 +6,8 @@ import { shoppingList } from '../engines/menu'
 import { isDeloadWeek } from '../engines/program'
 import { secondaryQuests, type QuestInfo } from '../engines/quests'
 import { trainedExercises, weekStart } from '../engines/tracking'
-import type { AppDatabase, WeeklyMenu } from './db'
-import { lastDay } from './menu'
+import type { AppDatabase } from './db'
+import { loadMenus } from './menu'
 import { loadPlan } from './program'
 import { finishedSessions } from './workout'
 
@@ -30,8 +30,7 @@ export async function loadGame(db: AppDatabase, today: string): Promise<GameData
 type MenuState = 'none' | 'shopping' | 'ready'
 
 async function menuState(db: AppDatabase, today: string, servings: number): Promise<MenuState> {
-  const current = (menu: WeeklyMenu) => lastDay(menu) >= today
-  const menu = await db.weeklyMenus.orderBy('weekStart').filter(current).first()
+  const [menu] = await loadMenus(db, today)
   if (!menu) return 'none'
   const stock = await db.pantry.toCollection().primaryKeys()
   const { aisles } = shoppingList(menu, servings, MEAL_DATA, menu.bought, stock)

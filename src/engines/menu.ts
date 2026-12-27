@@ -1,91 +1,79 @@
+import { addDays, weekday } from './dates'
 import { isAllowed, recipeNutrition, type Ingredient, type Recipe } from './nutrition'
 
-// Générateur de menus et liste de courses. Fonctions pures : même graine, même menu.
+// Menus du soir, du lundi au vendredi, et liste de courses. Fonctions pures : même graine, même menu.
 
-export const SLOTS = ['petit-dejeuner', 'dejeuner', 'diner', 'collation'] as const
-export type Slot = (typeof SLOTS)[number]
-export const SLOT_LABELS: Record<Slot, string> = {
-  'petit-dejeuner': 'Petit-déjeuner',
-  dejeuner: 'Déjeuner',
-  diner: 'Dîner',
-  collation: 'Collation',
+export interface Dinner {
+  date: string
+  recipeId: string
+  /** Part de l'utilisateur, en portions ; les autres convives mangent une portion standard. */
+  portion: number
 }
-/** Identifiant de recette par repas. */
-export type MenuDay = Record<Slot, string>
-
+export interface Menu { dinners: Dinner[] }
 export interface Target { calories: number; protein: number }
+export interface MenuData { recipes: Recipe[]; ingredients: Record<string, Ingredient> }
 
-export const MENU_DAYS = 7
-export const MAX_USES = 2
+export const DINNERS_PER_WEEK = 5
+/** Part du dîner dans les besoins de la journée. */
+export const DINNER_SHARE = 0.35
 export const TOLERANCE = 0.1
-/** En dessous, un menu ne se compose pas sans avis médical : la cible est relevée. */
+/** Besoins journaliers retenus au minimum : en dessous, il faut un avis médical. */
 export const MIN_CALORIES = 1200
-/** Repas par semaine à ne pas dépasser, tant que les cibles et les exclusions le permettent. */
+/** Dîners par semaine à ne pas dépasser, tant que les cibles et les exclusions le permettent. */
 export const WEEKLY_LIMITS: { ingredients: string[]; meals: number }[] = [
-  { ingredients: ['thon'], meals: 2 },
+  { ingredients: ['thon'], meals: 1 },
   { ingredients: ['jambon'], meals: 1 },
-  { ingredients: ['boeuf', 'porc'], meals: 3 },
+  { ingredients: ['boeuf', 'porc'], meals: 2 },
 ]
 const PORTION_STEP = 0.25
 const MIN_PORTION = 0.75
-const ITERATIONS = 6000
-
-export interface MenuData { recipes: Recipe[]; ingredients: Record<string, Ingredient> }
+const ITERATIONS = 3000
 
 export interface MenuRequest extends MenuData {
+  /** Soirs à prévoir, y compris ceux de `locked`. */
+  dates: string[]
   target: Target
   excluded: string[]
   seed: number
-  /** Premiers jours à garder tels quels (déjà passés). */
-  locked?: MenuDay[]
+  /** Dîners à garder tels quels (déjà passés). */
+  locked?: Dinner[]
   /** Recettes du menu précédent, évitées si possible. */
   recent?: string[]
 }
 
-export interface Menu {
-  days: MenuDay[]
-  /** Taille des parts de l'utilisateur ; les autres convives mangent une portion standard. */
-  portion: number
+export const mondayOf = (date: string): string => addDays(date, -weekday(date))
+
+/** Soirs du lundi au vendredi de cette semaine-là, à partir d'aujourd'hui. */
+export function dinnerDates(monday: string, today: string): string[] {
+  return Array.from({ length: DINNERS_PER_WEEK }, (_, index) => addDays(monday, index)).filter((date) => date >= today)
 }
 
-export const menuTarget = (needs: Target): Target => ({
-  calories: Math.max(MIN_CALORIES, needs.calories),
-  protein: needs.protein,
+/** Ce que vise un dîner, d'après les besoins de la journée. */
+export const dinnerTarget = (daily: Target): Target => ({
+  calories: Math.round(Math.max(MIN_CALORIES, daily.calories) * DINNER_SHARE),
+  protein: Math.round(daily.protein * DINNER_SHARE),
 })
 
-/** Recettes possibles par repas. Sans petit-déjeuner possible, on puise dans les collations, et inversement. */
-export function candidatesFor(slot: Slot, { recipes, ingredients }: MenuData, excluded: string[]): Recipe[] {
-  const allowed = recipes.filter((recipe) => isAllowed(recipe, ingredients, excluded))
-  const own = allowed.filter((recipe) => recipe.meals.includes(slot))
-  if (own.length > 0) return own
-  const fallback = slot === 'petit-dejeuner' ? 'collation' : slot === 'collation' ? 'petit-dejeuner' : null
-  return allowed.filter((recipe) => fallback !== null && recipe.meals.includes(fallback))
+export function dinnerCandidates({ recipes, ingredients }: MenuData, excluded: string[]): Recipe[] {
+  return recipes.filter((recipe) => recipe.meals.includes('diner') && isAllowed(recipe, ingredients, excluded))
 }
 
-/** Deux fois au plus, sauf si trop peu de recettes restent pour remplir la semaine. */
-function maxUses(slot: Slot, candidateCount: number): number {
-  const meals = slot === 'dejeuner' || slot === 'diner' ? 2 * MENU_DAYS : MENU_DAYS
-  return Math.max(MAX_USES, Math.ceil(meals / candidateCount))
+/** Part, au quart de portion, qui approche le mieux les calories du dîner. */
+export function portionFor(recipe: Recipe, target: Target, { ingredients }: MenuData): number {
+  const quarters = Math.round(target.calories / recipeNutrition(recipe, ingredients).kcal / PORTION_STEP)
+  return Math.max(MIN_PORTION, quarters * PORTION_STEP)
 }
 
-export function dayNutrition(day: MenuDay, portion: number, { recipes, ingredients }: MenuData): Target {
-  let calories = 0
-  let protein = 0
-  for (const slot of SLOTS) {
-    const recipe = recipes.find((item) => item.id === day[slot])
-    if (!recipe) continue
-    const value = recipeNutrition(recipe, ingredients)
-    calories += value.kcal * portion
-    protein += value.protein * portion
-  }
-  return { calories: Math.round(calories), protein: Math.round(protein) }
+export function dinnerNutrition(recipe: Recipe, portion: number, { ingredients }: MenuData): Target {
+  const { kcal, protein } = recipeNutrition(recipe, ingredients)
+  return { calories: Math.round(kcal * portion), protein: Math.round(protein * portion) }
 }
 
 /** Calories à 10 % près et protéines à 10 % près au minimum ; un surplus de protéines est accepté. */
-export function isOnTarget(day: Target, target: Target): boolean {
+export function isOnTarget(dinner: Target, target: Target): boolean {
   return (
-    Math.abs(day.calories - target.calories) <= target.calories * TOLERANCE &&
-    day.protein >= target.protein * (1 - TOLERANCE)
+    Math.abs(dinner.calories - target.calories) <= target.calories * TOLERANCE &&
+    dinner.protein >= target.protein * (1 - TOLERANCE)
   )
 }
 
@@ -101,133 +89,88 @@ function randomFrom(seed: number): () => number {
   }
 }
 
-function dayCost(kcal: number, protein: number, target: Target): number {
-  // Marge d'un demi-point pour que les arrondis d'affichage restent dans la cible.
-  const limit = TOLERANCE - 0.005
-  const gap = Math.abs(kcal / target.calories - 1)
-  const ratio = protein / target.protein
-  let cost = gap > limit ? 100 + (gap - limit) * 2000 : gap * 20
-  if (ratio < 1 - limit) cost += 100 + (1 - limit - ratio) * 2000
-  else if (ratio < 1) cost += (1 - ratio) * 20
-  else if (ratio > 1 + limit) cost += (ratio - 1 - limit) * 30
-  return cost
+/** Écart à la cible : lourd hors tolérance, léger à l'intérieur. */
+function targetCost(dinner: Target, target: Target): number {
+  const gap = Math.abs(dinner.calories / target.calories - 1)
+  const lack = Math.max(0, 1 - dinner.protein / target.protein)
+  return (isOnTarget(dinner, target) ? 0 : 100) + (gap + lack) * 20
 }
 
 /**
- * Compose 7 jours par recuit simulé : cibles du jour d'abord, puis peu de produits frais
- * différents à acheter, peu de répétitions et peu de plats du menu précédent.
+ * Choisit les dîners par recuit simulé : la cible d'abord, puis pas de plat répété, peu de
+ * produits frais différents à acheter et peu de plats du menu précédent.
  */
 export function generateMenu(request: MenuRequest): Menu {
-  const { recipes, ingredients, target, excluded, seed, locked = [], recent = [] } = request
-  const values = new Map(recipes.map((recipe) => [recipe.id, recipeNutrition(recipe, ingredients)]))
-  const fresh = new Map(recipes.map((recipe) => [
-    recipe.id,
-    recipe.ingredients.map((item) => item.id).filter((id) => !['Épicerie', 'Surgelés'].includes(ingredients[id].aisle)),
+  const { recipes, ingredients, dates, target, excluded, seed, locked = [], recent = [] } = request
+  const pool = dinnerCandidates(request, excluded)
+  if (pool.length === 0) throw new Error('Aucune recette de dîner possible')
+  const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
+  const own = new Map(pool.map((recipe) => [
+    recipe,
+    targetCost(dinnerNutrition(recipe, portionFor(recipe, target, request), request), target) + (recent.includes(recipe.id) ? 10 : 0),
   ]))
-  const limits = new Map(recipes.map((recipe) => [
-    recipe.id,
-    WEEKLY_LIMITS.flatMap((limit, index) => (recipe.ingredients.some((item) => limit.ingredients.includes(item.id)) ? [index] : [])),
-  ]))
-  const pools = Object.fromEntries(
-    SLOTS.map((slot) => [slot, candidatesFor(slot, request, excluded).map((recipe) => recipe.id)]),
-  ) as Record<Slot, string[]>
-  for (const slot of SLOTS) if (pools[slot].length === 0) throw new Error(`Aucune recette possible : ${slot}`)
-  const recentIds = new Set(recent)
+  const kept = locked.flatMap((dinner) => byId.get(dinner.recipeId) ?? [])
+  const free = dates.filter((date) => !locked.some((dinner) => dinner.date === date))
 
-  const average = (ids: string[]) => ids.reduce((sum, id) => sum + values.get(id)!.kcal, 0) / ids.length
-  const standardDay = SLOTS.reduce((sum, slot) => sum + average(pools[slot]), 0)
-  const nearest = Math.round(target.calories / standardDay / PORTION_STEP) * PORTION_STEP
-  const portions = [...new Set([-1, 0, 1].map((step) => Math.max(MIN_PORTION, nearest + step * PORTION_STEP)))]
-
-  const costOf = (days: MenuDay[], portion: number): number => {
-    let cost = Math.abs(portion - 1) * 4
-    const uses = new Map<string, number>()
-    const bought = new Set<string>()
-    const limited = WEEKLY_LIMITS.map(() => 0)
-    days.forEach((day, index) => {
-      let kcal = 0
-      let protein = 0
-      for (const slot of SLOTS) {
-        const id = day[slot]
-        const count = (uses.get(id) ?? 0) + 1
-        uses.set(id, count)
-        if (count > 1) cost += count > maxUses(slot, pools[slot].length) ? 1000 : 1.5
-        if (recentIds.has(id)) cost += 2
-        for (const index of limits.get(id) ?? []) {
-          if (++limited[index] > WEEKLY_LIMITS[index].meals) cost += 60
-        }
-        for (const item of fresh.get(id) ?? []) bought.add(item)
-        kcal += (values.get(id)?.kcal ?? 0) * portion
-        protein += (values.get(id)?.protein ?? 0) * portion
-      }
-      if (day.dejeuner === day.diner && pools.diner.length > 1) cost += 1000
-      if (index >= locked.length) cost += dayCost(kcal, protein, target)
-    })
-    return cost + bought.size * 2
+  const costOf = (chosen: Recipe[]): number => {
+    const all = [...kept, ...chosen]
+    let cost = (all.length - new Set(all).size) * 300
+    for (const { ingredients: names, meals } of WEEKLY_LIMITS) {
+      const count = all.filter((recipe) => recipe.ingredients.some((item) => names.includes(item.id))).length
+      cost += Math.max(0, count - meals) * 60
+    }
+    const fresh = new Set(all.flatMap((recipe) => recipe.ingredients.map((item) => item.id))
+      .filter((id) => !['Épicerie', 'Surgelés'].includes(ingredients[id].aisle)))
+    return chosen.reduce((sum, recipe) => sum + own.get(recipe)!, cost + fresh.size * 2)
   }
 
   const random = randomFrom(seed)
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]
-  let best: Menu & { cost: number } | null = null
-
-  for (const portion of portions) {
-    const days: MenuDay[] = Array.from({ length: MENU_DAYS }, (_, index) =>
-      locked[index]
-        ? { ...locked[index] }
-        : (Object.fromEntries(SLOTS.map((slot) => [slot, pick(pools[slot])])) as MenuDay))
-    let cost = costOf(days, portion)
-    const keep = () => {
-      if (!best || cost < best.cost) best = { days: days.map((day) => ({ ...day })), portion, cost }
-    }
-    keep()
-    const free = days.slice(locked.length)
-    for (let step = 0; step < ITERATIONS && free.length > 0; step++) {
-      const temperature = 30 * Math.pow(0.005, step / ITERATIONS)
-      const slot = pick(SLOTS)
-      const day = pick(free)
-      // Une fois sur trois, échange entre deux jours ; sinon, nouvelle recette.
-      const other = random() < 1 / 3 ? pick(free) : null
-      const before = day[slot]
-      const swapped = other?.[slot]
-      day[slot] = swapped ?? pick(pools[slot])
-      if (other) other[slot] = before
-      const next = costOf(days, portion)
-      if (next <= cost || random() < Math.exp((cost - next) / temperature)) {
-        cost = next
-        keep()
-      } else {
-        if (other) other[slot] = swapped!
-        day[slot] = before
-      }
+  let current = free.map(() => pick(pool))
+  let cost = costOf(current)
+  let best = { chosen: current, cost }
+  for (let step = 0; step < ITERATIONS && free.length > 0; step++) {
+    const temperature = 30 * Math.pow(0.01, step / ITERATIONS)
+    const next = [...current]
+    next[Math.floor(random() * next.length)] = pick(pool)
+    const nextCost = costOf(next)
+    if (nextCost <= cost || random() < Math.exp((cost - nextCost) / temperature)) {
+      current = next
+      cost = nextCost
+      if (cost < best.cost) best = { chosen: current, cost }
     }
   }
-  const { days, portion } = best!
-  return { days, portion }
+  const dinners = free.map((date, index): Dinner => {
+    const recipe = best.chosen[index]
+    return { date, recipeId: recipe.id, portion: portionFor(recipe, target, request) }
+  })
+  return { dinners: [...locked, ...dinners].sort((a, b) => a.date.localeCompare(b.date)) }
 }
 
 export interface Alternative {
   recipe: Recipe
-  /** La journée reste dans la cible avec cette recette. */
+  portion: number
   onTarget: boolean
-  /** Ingrédients absents du reste de la semaine. */
+  /** Ingrédients absents des autres dîners de la semaine. */
   extra: number
 }
 
-/** Recettes proposées à la place d'un repas, les meilleures d'abord. */
-export function alternatives(menu: Menu, dayIndex: number, slot: Slot, target: Target, excluded: string[], data: MenuData): Alternative[] {
-  const day = menu.days[dayIndex]
-  const others = menu.days.flatMap((item, index) => SLOTS.filter((s) => index !== dayIndex || s !== slot).map((s) => item[s]))
-  const used = new Set(others.flatMap((id) => data.recipes.find((recipe) => recipe.id === id)?.ingredients.map((item) => item.id) ?? []))
-  const pool = candidatesFor(slot, data, excluded)
-  const limit = maxUses(slot, pool.length)
-  const sameDay = SLOTS.filter((s) => s !== slot).map((s) => day[s])
-  return pool
-    .filter(({ id }) => id !== day[slot] && !sameDay.includes(id) && others.filter((other) => other === id).length < limit)
-    .map((recipe) => ({
-      recipe,
-      onTarget: isOnTarget(dayNutrition({ ...day, [slot]: recipe.id }, menu.portion, data), target),
-      extra: recipe.ingredients.filter((item) => !used.has(item.id)).length,
-    }))
+/** Recettes proposées à la place d'un dîner, les meilleures d'abord. */
+export function alternatives(menu: Menu, date: string, target: Target, excluded: string[], data: MenuData): Alternative[] {
+  const planned = menu.dinners.map((dinner) => dinner.recipeId)
+  const others = menu.dinners.filter((dinner) => dinner.date !== date).map((dinner) => dinner.recipeId)
+  const used = new Set(data.recipes.filter((recipe) => others.includes(recipe.id)).flatMap((recipe) => recipe.ingredients.map((item) => item.id)))
+  return dinnerCandidates(data, excluded)
+    .filter((recipe) => !planned.includes(recipe.id))
+    .map((recipe) => {
+      const portion = portionFor(recipe, target, data)
+      return {
+        recipe,
+        portion,
+        onTarget: isOnTarget(dinnerNutrition(recipe, portion, data), target),
+        extra: recipe.ingredients.filter((item) => !used.has(item.id)).length,
+      }
+    })
     .sort((a, b) => Number(b.onTarget) - Number(a.onTarget) || a.extra - b.extra)
 }
 
@@ -241,7 +184,7 @@ export interface ShoppingItem {
   id: string
   name: string
   unit: string
-  /** Quantité de la semaine, arrondie pour l'achat. */
+  /** Quantité pour le menu, arrondie pour l'achat. */
   needed: number
   /** Reste à acheter ; 0 = coché. */
   missing: number
@@ -259,7 +202,7 @@ export function roundForShopping(qty: number, unit: string): number {
 }
 
 /**
- * Additionne les ingrédients de la semaine. `bought` garde la quantité déjà achetée : si le menu
+ * Additionne les ingrédients des dîners. `bought` garde la quantité déjà achetée : si le menu
  * change ensuite, seule la différence revient dans la liste.
  */
 export function shoppingList(
@@ -270,12 +213,9 @@ export function shoppingList(
   stock: string[] = [],
 ): ShoppingList {
   const totals = new Map<string, number>()
-  const portions = totalPortions(menu.portion, servings)
-  for (const day of menu.days) {
-    for (const slot of SLOTS) {
-      for (const { id, qty } of recipes.find((recipe) => recipe.id === day[slot])?.ingredients ?? []) {
-        totals.set(id, (totals.get(id) ?? 0) + qty * portions)
-      }
+  for (const { recipeId, portion } of menu.dinners) {
+    for (const { id, qty } of recipes.find((recipe) => recipe.id === recipeId)?.ingredients ?? []) {
+      totals.set(id, (totals.get(id) ?? 0) + qty * totalPortions(portion, servings))
     }
   }
   const items = [...totals]

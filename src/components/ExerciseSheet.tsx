@@ -26,6 +26,11 @@ export function ExerciseSheet({ exercise, onOpen, onBack }: { exercise: Exercise
           À éviter en cas de problème : {exercise.contraindications.map((c) => CONSTRAINTS[c]).join(', ')}.
         </p>
       )}
+      {exercise.spotter && (
+        <p className="warning">
+          Demande quelqu’un pour t’assurer quand la charge monte. Ton programme ne le propose pas : préfère un remplacement ci-dessous.
+        </p>
+      )}
       <Card title="Réglage">
         <p>{exercise.setup}</p>
       </Card>
