@@ -10,9 +10,9 @@ import { ShoppingView } from '../components/ShoppingView'
 import { useNeeds } from '../components/useNeeds'
 import { usePlan } from '../components/usePlan'
 import { db } from '../db/db'
-import { createMenu, lastDay, loadMenus } from '../db/menu'
-import { addDays, formatDate, toIsoDate, weekday } from '../engines/dates'
-import { menuTarget, MIN_CALORIES } from '../engines/menu'
+import { createMenu, loadMenus } from '../db/menu'
+import { addDays, formatDate, toIsoDate } from '../engines/dates'
+import { dinnerDates, dinnerTarget, MIN_CALORIES, mondayOf } from '../engines/menu'
 import type { Recipe } from '../engines/nutrition'
 import type { ScreenProps } from './types'
 
@@ -24,8 +24,7 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
   const [view, setView] = useState<View>('menu')
   const [open, setOpen] = useState<Recipe | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
-  const [chosenStart, setStart] = useState(today)
-  const start = chosenStart < today ? today : chosenStart
+  const [later, setLater] = useState(false)
   const plan = usePlan()
   const needs = useNeeds(plan?.profile ?? null)
   const menus = useLiveQuery(() => loadMenus(db, today), [today])
@@ -34,21 +33,20 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
   const food = plan?.profile.food ?? { servings: 2, excluded: [] }
   if (open) return <RecipeSheet recipe={open} servings={food.servings} onBack={() => setOpen(null)} />
 
-  const target = needs && menuTarget(needs)
+  const target = needs && dinnerTarget(needs)
   const menu = menus.find((item) => item.id === selected) ?? menus[0]
-  const create = async (from: string) => {
-    if (target) setSelected(await createMenu(db, from, { target, excluded: food.excluded, seed: Date.now() }))
+  const thisMonday = mondayOf(today)
+  const nextMonday = addDays(thisMonday, 7)
+  const weekOver = dinnerDates(thisMonday, today).length === 0
+  const create = async (monday: string) => {
+    if (target) setSelected(await createMenu(db, monday, today, { target, excluded: food.excluded, seed: Date.now() }))
   }
-
-  const monday = addDays(today, 7 - weekday(today))
-  const starts: [string, string][] = [[today, "Aujourd'hui"], [addDays(today, 1), 'Demain']]
-  if (monday !== starts[1][0]) starts.push([monday, 'Lundi'])
 
   const views = <Choices label="Partie des repas" options={VIEWS} selected={[view]} onToggle={setView} />
   const weeks = menus.length > 1 && (
     <Choices
       label="Semaine"
-      options={menus.map((item) => [item.id, `Dès ${formatDate(item.weekStart)}`] as const)}
+      options={menus.map((item) => [item.id, item.weekStart === thisMonday ? 'Cette semaine' : `Dès ${formatDate(item.weekStart)}`] as const)}
       selected={[menu.id]}
       onToggle={setSelected}
     />
@@ -57,7 +55,7 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
     <>
       <NeedsCard profile={plan?.profile ?? null} onQuestionnaire={onQuestionnaire} />
       {needs && needs.calories < MIN_CALORIES && (
-        <p>Le menu reste à {MIN_CALORIES} kcal minimum : en dessous, demande un avis médical.</p>
+        <p>Tes dîners sont calculés sur {MIN_CALORIES} kcal par jour minimum : en dessous, demande un avis médical.</p>
       )}
     </>
   )
@@ -75,11 +73,21 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
       <Screen title="Repas">
         {views}
         {target && (
-          <Card title="Ton menu de la semaine">
-            <p>Je compose 7 jours de repas selon tes besoins et tes aliments exclus, puis la liste de courses.</p>
-            <p>À partir de quand ?</p>
-            <Choices label="Début du menu" options={starts} selected={[start]} onToggle={setStart} />
-            <button type="button" className="primary" onClick={() => void create(start)}>Créer mon menu</button>
+          <Card title="Tes dîners de la semaine">
+            <p>Je choisis tes dîners du lundi au vendredi selon tes besoins et tes aliments exclus, puis la liste de courses.</p>
+            {weekOver ? (
+              <p>Menu à partir du {formatDate(nextMonday)}.</p>
+            ) : (
+              <Choices
+                label="Semaine du menu"
+                options={[[0, 'Cette semaine'], [1, 'La semaine prochaine']] as const}
+                selected={[later ? 1 : 0]}
+                onToggle={(value) => setLater(value === 1)}
+              />
+            )}
+            <button type="button" className="primary" onClick={() => void create(weekOver || later ? nextMonday : thisMonday)}>
+              Créer mon menu
+            </button>
           </Card>
         )}
         {needsCard}
@@ -106,7 +114,7 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
       footer={
         <>
           {menus.length === 1 && (
-            <button type="button" className="secondary" onClick={() => void create(addDays(lastDay(menu), 1))}>
+            <button type="button" className="secondary" onClick={() => void create(addDays(menu.weekStart, 7))}>
               Préparer la semaine suivante
             </button>
           )}

@@ -21,7 +21,7 @@ export function ShoppingView({ menu, servings }: { menu: WeeklyMenu; servings: n
 
   return (
     <>
-      <p>Pour {servings} {servings > 1 ? 'personnes' : 'personne'} et 7 jours. Touche un article pour le cocher.</p>
+      <p>Pour {menu.dinners.length} {menu.dinners.length > 1 ? 'dîners' : 'dîner'} à {servings}. Touche un article pour le cocher.</p>
       <XpBar value={done} max={items.length} label="articles" />
       {items.length > 0 && done === items.length && <p className="victory">Courses terminées, bien joué !</p>}
       {aisles.map(({ name, items: list }) => (

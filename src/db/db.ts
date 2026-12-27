@@ -4,6 +4,7 @@ import type { Profile } from '../engines/profile'
 import type { Program as GeneratedProgram } from '../engines/program'
 import type { BodyMeasures } from '../engines/tracking'
 import type { Workout } from '../engines/workout'
+import { toDinnerMenus, type FullDayMenu } from './migrateMenus'
 
 // Données de l'utilisateur uniquement. Les exercices et recettes sont des JSON dans src/data.
 // Chaque lot complète les types ; tout changement d'index passe par une nouvelle version().
@@ -22,7 +23,7 @@ export interface Session extends Workout { id: number }
 export interface Measure extends BodyMeasures { id: number; date: string }
 export interface WeeklyMenu extends Menu {
   id: number
-  /** Premier jour du menu (pas forcément un lundi). */
+  /** Lundi de la semaine. */
   weekStart: string
   /** Quantité déjà achetée par ingrédient : les cases cochées de la liste de courses. */
   bought: Record<string, number>
@@ -61,6 +62,13 @@ export class AppDatabase extends Dexie {
       achievements: 'id, date',
     })
     this.version(2).stores({ pantry: 'id' })
+    // Les menus couvraient 7 jours complets ; ils ne gardent que les dîners du lundi au vendredi.
+    this.version(3).stores({}).upgrade(async (tx) => {
+      const menus = tx.table('weeklyMenus')
+      const converted = toDinnerMenus((await menus.toArray()) as FullDayMenu[])
+      await menus.clear()
+      await menus.bulkAdd(converted)
+    })
   }
 }
 
