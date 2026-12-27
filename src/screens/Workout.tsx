@@ -10,7 +10,7 @@ import { RestTimer } from '../components/RestTimer'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { Card, Screen } from '../components/Screen'
 import { Stepper } from '../components/Stepper'
-import { Summit } from '../components/Summit'
+import { Voyage } from '../components/Voyage'
 import { useNow } from '../components/useNow'
 import { useWakeLock } from '../components/useWakeLock'
 import { EXERCISE_BY_ID } from '../data/exercises'
@@ -24,7 +24,7 @@ import { formatDate, toIsoDate } from '../engines/dates'
 import { EQUIPMENT, type Exercise } from '../engines/exercises'
 import { describeSets, WARMUP_MINUTES } from '../engines/program'
 import { sessionAfter } from '../engines/schedule'
-import { XP, type GameData } from '../engines/game'
+import { RANKS, XP, type GameData } from '../engines/game'
 import { calibrationReason, hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
 import { formatKg, nextIncreases, prescribe, rateLastSet, suggestSet, type Target } from '../engines/progression'
 import {
@@ -507,7 +507,7 @@ function Finish({ session, previous, gameData, onBack, onClose }: {
   return (
     <>
       <header className="hero victory-scene">
-        <Summit progress={1} />
+        <Voyage treasure rank={rewards ? RANKS.indexOf(rewards.after.rank) : 0} />
         <h1>Séance terminée</h1>
         <p>Bravo, c’est fait.</p>
       </header>

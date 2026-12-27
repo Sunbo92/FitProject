@@ -1,5 +1,6 @@
 import { MUSCLE_GROUPS, type MuscleGroup } from '../engines/exercises'
 import { ACHIEVEMENTS, ATTRIBUTES, type AttributeId, type Game } from '../engines/game'
+import { Poster } from './Crew'
 import { AchievementCard, GaugeRow, PlayerBar } from './game'
 import { Card } from './Screen'
 
@@ -9,13 +10,10 @@ export function HeroView({ game }: { game: Game }) {
   const muscles = (Object.keys(MUSCLE_GROUPS) as MuscleGroup[]).filter((group) => group !== 'cardio')
   return (
     <>
+      <Poster game={game} />
       <PlayerBar level={game} />
       <Card title="En bref">
         <dl className="figures">
-          <div>
-            <dt>XP au total</dt>
-            <dd>{game.xp.toLocaleString('fr-FR')}</dd>
-          </div>
           <div>
             <dt>Semaines d’affilée</dt>
             <dd>{streak.current}</dd>

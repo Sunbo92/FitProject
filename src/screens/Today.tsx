@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { BackupReminder, RestoreBackup } from '../components/Backup'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { Mascot } from '../components/Crew'
 import { PlayerBar } from '../components/game'
 import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
 import { PostponeNotice, usePostpone } from '../components/postpone'
@@ -10,13 +11,14 @@ import { Card } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
 import { StepsCard } from '../components/StepsCard'
 import { TonightCard } from '../components/TonightCard'
-import { programProgress, Summit } from '../components/Summit'
+import { programProgress, Voyage } from '../components/Voyage'
 import { usePlan } from '../components/usePlan'
 import { RECIPE_BY_ID } from '../data/meals'
 import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
 import { activeSession, discardSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
+import { RANKS } from '../engines/game'
 import type { Dinner } from '../engines/menu'
 import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
@@ -105,7 +107,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
   return (
     <>
       <header className="hero">
-        <Summit progress={plan ? programProgress(plan) : undefined} />
+        <Voyage progress={plan ? programProgress(plan) : undefined} />
         <h1>Aujourd'hui</h1>
         <p className="date">{formatDate(today)}</p>
         {gameState && <PlayerBar level={gameState.game} />}
@@ -113,6 +115,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
       {gameState && <Celebration state={gameState} />}
       {plan === null && (
         <Card title="Crée ton programme" className="mission">
+          <Mascot />
           <p>Six étapes, deux minutes. Ensuite, tu n’auras plus qu’à suivre le plan.</p>
           <button type="button" className="primary" onClick={onQuestionnaire}>
             Commencer
@@ -136,6 +139,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
       )}
       {!active && !!doneToday && (
         <Card title="Séance du jour faite ✓" className="rested">
+          <Mascot rank={gameState ? RANKS.indexOf(gameState.game.rank) : 0} />
           <p>Bien joué. Le repos fait partie du programme.</p>
         </Card>
       )}
