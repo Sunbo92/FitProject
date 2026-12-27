@@ -466,6 +466,8 @@ function Finish({ session, previous, gameData, onBack, onClose }: {
 }) {
   const [feeling, setFeeling] = useState<Feeling>()
   const [calories, setCalories] = useState<number>()
+  // Replié : l'app est complète sans montre.
+  const [withCalories, setWithCalories] = useState(false)
   const [now] = useState(() => Date.now())
   const summary = summarize(session, previous, now)
   const rewards = useMemo(() => gameData && sessionRewards(gameData, session, now), [gameData, session, now])
@@ -505,7 +507,13 @@ function Finish({ session, previous, gameData, onBack, onClose }: {
       <Card title="Comment était la séance ?">
         <FeelingChoice value={feeling} onSelect={setFeeling} />
       </Card>
-      <Stepper label="Calories de la montre (facultatif)" value={calories} step={10} onChange={setCalories} />
+      {withCalories ? (
+        <Stepper label="Calories de la montre" value={calories} step={10} onChange={setCalories} />
+      ) : (
+        <button type="button" className="link" onClick={() => setWithCalories(true)}>
+          Tu portes une montre ? Ajouter les calories
+        </button>
+      )}
       {next && (
         <p className="sentence">
           {next.late ? `Encore à rattraper : ${next.name}.` : `Prochaine séance : ${formatDate(next.date)}, ${next.name}.`}
