@@ -187,3 +187,27 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
 .shop input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
 .shop label:has(input:checked) { opacity: 0.55; }
 .shop label:has(input:checked) span { text-decoration: line-through; }
+/* Progression */
+.chart { margin: 0; }
+.chart figcaption { margin-bottom: 8px; color: var(--muted); }
+.chart figcaption strong { font-size: 1.5rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .grid { stroke: var(--line); }
+.chart .cursor { stroke: var(--muted); stroke-dasharray: 3 3; }
+.chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.chart rect { fill: transparent; }
+.card ol.weeks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 40px); gap: 2px; margin: 0; padding: 0; list-style: none; text-align: center; }
+.weeks li + li { margin: 0; }
+.weeks b { display: block; font-size: 0.8rem; color: var(--text); }
+.weeks small { font-size: 0.65rem; }
+.bar-track { display: flex; align-items: flex-end; justify-content: center; height: 72px; margin: 4px 0; border-bottom: 1px solid var(--line); }
+.bar-track > div { width: 18px; border-radius: 4px 4px 0 0; background: var(--xp); }
+.bar-track > div.full { background: var(--accent); }
+.record { color: var(--gold); }
+.card p > .date { color: var(--text); }
+.measure { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.measure p { margin: 8px 0; }
+.measure .link { margin: 0; flex: none; }
+.link.warning { color: var(--gold); }
