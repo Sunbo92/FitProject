@@ -44,13 +44,15 @@ test('la séance de calibrage : essais, saisie directe, interruption, résultat,
   await button(page, 'Continuer le calibrage').click()
   await expect(button(page, /^Presse à cuisses.*30 kg/)).toBeVisible()
   await button(page, 'Continuer').click()
-  while (!(await title.innerText()).includes('charges')) {
+  // L'écran de fin affiche un instant « C’est noté », le temps que la dernière charge soit relue.
+  while (!/noté|charges/.test(await title.innerText())) {
     const before = await title.innerText()
     await button(page, 'Trouver ma charge').click()
     await button(page, 'Correct').click()
     await button(page, 'Exercice suivant').click()
     await expect(title).not.toHaveText(before)
   }
+  await expect(title).toHaveText('Tes charges sont prêtes')
   await expect(page.getByText('+100 XP pour ta séance de calibrage.')).toBeVisible()
   await expect(page.getByText('à trouver')).toHaveCount(0)
   await expect(page.getByText('Ta première vraie séance')).toBeVisible()
