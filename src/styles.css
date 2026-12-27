@@ -109,3 +109,42 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; }
 .row small.warning { color: var(--gold); }
 .date::first-letter, .sentence::first-letter { text-transform: uppercase; }
 .date { display: block; }
+/* Séance en cours */
+button:disabled { opacity: 0.45; }
+.spaced { margin-bottom: 10px; }
+.split.even { grid-template-columns: 1fr 1fr; }
+.card .split { background: none; }
+.card .split .secondary { background: var(--bg); }
+.workout-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.workout-head button, .link { min-height: 44px; border: 0; background: none; color: var(--accent); }
+.workout-head button { padding: 0; }
+.link { display: block; margin: 0 auto 8px; }
+.rest { display: block; width: 100%; padding: 8px 10px; margin-bottom: 10px; border: 2px solid var(--xp); border-radius: 18px; background: var(--surface); color: var(--text); position: sticky; top: calc(env(safe-area-inset-top) + 6px); z-index: 1; }
+.rest-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
+.rest-row strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.rest-row button { min-height: 44px; max-width: 92px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font-size: 0.8rem; }
+.rest-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.rest-track > div { height: 100%; background: var(--xp); }
+.rest.over { border-color: var(--accent); min-height: 72px; animation: flash 0.5s ease-in-out 6; }
+.rest.over strong { display: block; font-size: 1.4rem; }
+.rest.over span { color: var(--muted); font-size: 0.85rem; }
+@keyframes flash { 50% { background: var(--accent); color: var(--on-accent); } }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.trio button { min-height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font-size: 0.9rem; }
+.trio button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+ol.sets { list-style: none; padding: 0; margin: 10px 0 8px; }
+.sets li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 12px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+.sets li.current { border-color: var(--accent); color: var(--text); }
+.sets li.done { background: var(--surface); color: var(--text); }
+.sets b { color: var(--gold); }
+.victory { color: var(--gold); font-weight: 700; text-align: center; }
+.stepper { display: grid; grid-template-columns: 1fr 56px 88px 56px; align-items: center; gap: 8px; margin: 0 0 8px; }
+.stepper label { color: var(--muted); font-size: 0.85rem; line-height: 1.25; }
+.stepper button, .stepper input { min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 700; }
+.stepper input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.dock .stepper, .dock .split { background: var(--bg); }
+.dock:has(.stepper) { background: var(--bg); padding-top: 4px; }
+h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
+.meta { font-size: 0.9rem; margin-bottom: 8px; }
+.tools .secondary { min-height: 44px; font-size: 0.9rem; }
+.workout-head ~ .secondary { margin-bottom: 14px; }

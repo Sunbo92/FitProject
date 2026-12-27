@@ -1,7 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TabBar, type TabId } from './components/TabBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { usePlan } from './components/usePlan'
+import { db } from './db/db'
+import { activeSession, startSession } from './db/workout'
+import { toIsoDate } from './engines/dates'
+import type { SessionTemplate } from './engines/program'
 import { Meals } from './screens/Meals'
 import { Profile } from './screens/Profile'
 import { Program } from './screens/Program'
@@ -9,6 +13,10 @@ import { Progress } from './screens/Progress'
 import { Questionnaire } from './screens/Questionnaire'
 import { Today } from './screens/Today'
 import type { ScreenProps } from './screens/types'
+import { Workout } from './screens/Workout'
+
+/** iOS peut fermer l'app en arrière-plan : une séance récente se rouvre toute seule. */
+const RESUME_MS = 3 * 3600_000
 
 const SCREENS: Record<TabId, (props: ScreenProps) => React.JSX.Element> = {
   today: Today,
@@ -21,8 +29,34 @@ const SCREENS: Record<TabId, (props: ScreenProps) => React.JSX.Element> = {
 export function App() {
   const [tab, setTab] = useState<TabId>('today')
   const [questionnaire, setQuestionnaire] = useState(false)
+  const [workout, setWorkout] = useState(false)
   const plan = usePlan()
   const Screen = SCREENS[tab]
+
+  useEffect(() => {
+    void activeSession(db).then((session) => {
+      if (session && Date.now() - session.startedAt < RESUME_MS) setWorkout(true)
+    })
+  }, [])
+
+  const start = async (template: SessionTemplate, express: boolean) => {
+    await startSession(db, template, toIsoDate(new Date()), Date.now(), express)
+    setWorkout(true)
+  }
+
+  if (workout) {
+    return (
+      <main className="fullscreen">
+        <Workout
+          onClose={() => {
+            setWorkout(false)
+            setTab('today')
+            window.scrollTo(0, 0)
+          }}
+        />
+      </main>
+    )
+  }
 
   if (questionnaire) {
     return (
@@ -42,7 +76,11 @@ export function App() {
     <>
       <UpdateBanner />
       <main>
-        <Screen onQuestionnaire={() => setQuestionnaire(true)} />
+        <Screen
+          onQuestionnaire={() => setQuestionnaire(true)}
+          onStart={(template, express) => void start(template, express)}
+          onResume={() => setWorkout(true)}
+        />
       </main>
       <TabBar current={tab} onSelect={setTab} />
     </>

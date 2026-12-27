@@ -1,0 +1,561 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useLayoutEffect, useState } from 'react'
+import { beep, unlockSound } from '../components/beep'
+import { ExerciseSheet } from '../components/ExerciseSheet'
+import { RestTimer } from '../components/RestTimer'
+import { Card, Screen } from '../components/Screen'
+import { Stepper } from '../components/Stepper'
+import { useNow } from '../components/useNow'
+import { useWakeLock } from '../components/useWakeLock'
+import { EXERCISE_BY_ID } from '../data/exercises'
+import { db, type Session } from '../db/db'
+import { loadPlan } from '../db/program'
+import { discardSession, finishedSessions, finishSession, updateSession } from '../db/workout'
+import { elapsedSeconds, formatDuration } from '../engines/clock'
+import { formatDate, toIsoDate } from '../engines/dates'
+import { EQUIPMENT, type Exercise } from '../engines/exercises'
+import { describeSets, WARMUP_MINUTES } from '../engines/program'
+import {
+  exerciseHistory,
+  FEELINGS,
+  isAssisted,
+  isExerciseOver,
+  logSet,
+  nextExercise,
+  replaceExercise,
+  suggestSet,
+  summarize,
+  undoSet,
+  usesWeight,
+  victory,
+  weightStep,
+  type Feeling,
+  type SetLog,
+  type Workout as WorkoutState,
+} from '../engines/workout'
+
+const kg = (value: number) => `${String(value).replace('.', ',')} kg`
+
+function describeSet(set: SetLog, exercise: Exercise): string {
+  const reps = exercise.measure === 'time' ? `${set.reps} s` : `${set.reps} rép.`
+  return set.weightKg === undefined ? reps : `${kg(set.weightKg)} × ${reps}`
+}
+
+type Change = (change: (workout: WorkoutState) => WorkoutState) => void
+
+/** Chrono montant : démarre sur appui, se calcule depuis l'heure de départ. */
+function Stopwatch({ onStop, label }: { label: string; onStop?: (seconds: number) => void }) {
+  const [start, setStart] = useState<number | null>(null)
+  const now = useNow(start !== null)
+  if (start === null) {
+    return (
+      <button type="button" className="secondary" onClick={() => setStart(Date.now())}>
+        {label}
+      </button>
+    )
+  }
+  const seconds = elapsedSeconds(start, now)
+  return (
+    <button
+      type="button"
+      className="secondary"
+      onClick={() => {
+        setStart(null)
+        onStop?.(seconds)
+      }}
+    >
+      Arrêter à <span role="timer">{formatDuration(seconds)}</span>
+    </button>
+  )
+}
+
+function FeelingChoice({ value, onSelect }: { value?: Feeling; onSelect: (feeling: Feeling) => void }) {
+  return (
+    <div className="trio">
+      {FEELINGS.map(([feeling, text]) => (
+        <button key={feeling} type="button" aria-pressed={value === feeling} onClick={() => onSelect(feeling)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function CurrentExercise({ session, index, history, change, onNext, onSheet, onReplace }: {
+  session: Session
+  index: number
+  history: SetLog[][]
+  change: Change
+  onNext: () => void
+  onSheet: () => void
+  onReplace: () => void
+}) {
+  const entry = session.exercises[index]
+  const exercise = EXERCISE_BY_ID.get(entry.exerciseId)!
+  const loaded = usesWeight(exercise)
+  const assisted = isAssisted(exercise.id)
+  const [draft, setDraft] = useState(() => suggestSet(entry, history))
+  const [missing, setMissing] = useState(false)
+  const over = entry.done.length >= entry.sets
+  const last = history.at(-1)
+
+  const validate = () => {
+    unlockSound()
+    if (loaded && draft.weightKg === undefined) return setMissing(true)
+    const set: SetLog = { reps: draft.reps, at: Date.now(), ...(loaded && { weightKg: draft.weightKg }) }
+    change((workout) => logSet(workout, index, set))
+    setDraft({ weightKg: set.weightKg, reps: set.reps })
+  }
+  const latest = entry.done.length > 0 ? victory(entry.done, entry.done.length - 1, history, assisted) : null
+  const weightLabel = assisted ? 'Aide (kg)' : exercise.equipment === 'halteres' ? 'Kg par haltère' : 'Charge (kg)'
+
+  return (
+    <>
+      <h1 className="exercise">{exercise.name}</h1>
+      <p className="meta">
+        {EQUIPMENT[exercise.equipment]} · {describeSets(entry, exercise.measure)}
+        {last && (
+          <>
+            <br />
+            La dernière fois : {last.map((set) => describeSet(set, exercise)).join(', ')}
+          </>
+        )}
+      </p>
+      <div className="split even tools">
+        <button type="button" className="secondary" onClick={onSheet}>Voir la fiche</button>
+        <button type="button" className="secondary" onClick={onReplace} disabled={over}>Remplacer</button>
+      </div>
+
+      <ol className="sets" aria-label="Séries">
+        {Array.from({ length: entry.sets }, (_, i) => {
+          const set = entry.done[i]
+          const win = set ? victory(entry.done, i, history, assisted) : null
+          return (
+            <li key={i} className={set ? 'done' : i === entry.done.length ? 'current' : ''}>
+              <span>Série {i + 1}</span>
+              <span>
+                {set ? `✓ ${describeSet(set, exercise)}` : 'à faire'}
+                {win === 'record' && <b> ★ Record</b>}
+                {win === 'progress' && <b> ▲ Mieux</b>}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      {latest && (
+        <p className="victory" role="status">
+          {latest === 'record' ? 'Nouveau record personnel !' : 'Mieux que la dernière fois !'}
+        </p>
+      )}
+      {entry.done.length > 0 && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            change((workout) => undoSet(workout, index))
+            setDraft(entry.done.at(-1)!)
+          }}
+        >
+          Annuler la dernière série
+        </button>
+      )}
+
+      {over ? (
+        <Card title="C’était comment ?">
+          <FeelingChoice
+            value={entry.feeling}
+            onSelect={(feeling) => {
+              change((workout) => ({
+                ...workout,
+                exercises: workout.exercises.map((e, i) => (i === index ? { ...e, feeling } : e)),
+              }))
+              onNext()
+            }}
+          />
+        </Card>
+      ) : (
+        <>
+          {!last && entry.done.length === 0 && loaded && (
+            <p>
+              Première fois : commence très léger. Si {entry.range[1]} répétitions te semblent faciles, monte d’un cran à la
+              série suivante{assisted && ' (ici, monter d’un cran veut dire moins d’aide)'}.
+            </p>
+          )}
+          {exercise.measure === 'time' && (
+            <Stopwatch label="Chronométrer" onStop={(seconds) => setDraft({ ...draft, reps: seconds })} />
+          )}
+          {missing && <p className="warning" role="alert">Indique la charge avant de valider.</p>}
+        </>
+      )}
+      <div className="dock">
+        {over ? (
+          <button type="button" className="primary" onClick={onNext}>Continuer</button>
+        ) : (
+          <>
+          {loaded && (
+            <Stepper
+              label={weightLabel}
+              value={draft.weightKg}
+              step={weightStep(exercise)}
+              onChange={(weightKg) => {
+                setMissing(false)
+                setDraft({ ...draft, weightKg })
+              }}
+            />
+          )}
+          <Stepper
+            label={exercise.measure === 'time' ? 'Secondes' : 'Répétitions'}
+            value={draft.reps}
+            step={exercise.measure === 'time' ? 5 : 1}
+            onChange={(reps) => setDraft({ ...draft, reps: Math.round(reps ?? 0) })}
+          />
+          <div className="split">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                change((workout) => ({
+                  ...workout,
+                  exercises: workout.exercises.map((e, i) => (i === index ? { ...e, skipped: true } : e)),
+                }))
+                onNext()
+              }}
+            >
+              Passer
+            </button>
+            <button type="button" className="primary" onClick={validate} disabled={draft.reps === 0}>
+              Valider la série {entry.done.length + 1}
+            </button>
+          </div>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Remplacements de la fiche compatibles avec le matériel et les zones sensibles, pas déjà dans la séance. */
+function Replace({ session, index, onPick, onBack }: {
+  session: Session
+  index: number
+  onPick: (exercise: Exercise) => void
+  onBack: () => void
+}) {
+  const profile = useLiveQuery(async () => (await loadPlan(db, toIsoDate(new Date())))?.profile ?? null)
+  const current = EXERCISE_BY_ID.get(session.exercises[index].exerciseId)!
+  if (profile === undefined) return null
+  const used = new Set(session.exercises.map((e) => e.exerciseId))
+  const options = current.substitutes
+    .map((id) => EXERCISE_BY_ID.get(id)!)
+    .filter(
+      (e) =>
+        !used.has(e.id) &&
+        (!profile ||
+          ((e.equipment === 'poids-du-corps' || profile.equipment.includes(e.equipment)) &&
+            !e.contraindications.some((c) => profile.constraints.includes(c)))),
+    )
+  return (
+    <Screen title="Remplacer">
+      <p>À la place de « {current.name} » :</p>
+      {options.map((exercise) => (
+        <button key={exercise.id} type="button" className="row" onClick={() => onPick(exercise)}>
+          {exercise.name}
+          <small>{EQUIPMENT[exercise.equipment]}</small>
+        </button>
+      ))}
+      {options.length === 0 && <p>Aucun remplacement disponible : passe cet exercice et reviens-y plus tard.</p>}
+      <div className="dock">
+        <button type="button" className="primary" onClick={onBack}>Retour</button>
+      </div>
+    </Screen>
+  )
+}
+
+function Cardio({ cardio, change }: { cardio: NonNullable<WorkoutState['cardio']>; change: Change }) {
+  const [minutes, setMinutes] = useState<number | undefined>(cardio.minutes)
+  return (
+    <>
+      <h1>{EXERCISE_BY_ID.get(cardio.exerciseId)!.name}</h1>
+      <p>{cardio.minutes} minutes, à un rythme où tu peux encore parler.</p>
+      <Stopwatch label="Lancer le chrono" onStop={(seconds) => setMinutes(Math.max(1, Math.round(seconds / 60)))} />
+      <Stepper label="Minutes faites" value={minutes} step={1} onChange={setMinutes} />
+      <div className="dock">
+        <div className="split">
+          <button type="button" className="secondary" onClick={() => change(({ cardio: _, ...workout }) => workout)}>
+            Passer
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={!minutes}
+            onClick={() => change((workout) => ({ ...workout, cardio: { ...cardio, minutes: minutes!, done: true } }))}
+          >
+            Cardio fait
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Finish({ session, previous, onBack, onClose }: {
+  session: Session
+  previous: Session[]
+  onBack: () => void
+  onClose: () => void
+}) {
+  const [feeling, setFeeling] = useState<Feeling>()
+  const [calories, setCalories] = useState<number>()
+  const [now] = useState(() => Date.now())
+  const summary = summarize(session, previous, now)
+  const next = useLiveQuery(async () => {
+    const plan = await loadPlan(db, toIsoDate(new Date()))
+    const planned = plan?.upcoming.find((s) => s.id !== session.plannedSessionId)
+    return planned && { date: planned.date, name: plan!.program.templates.find((t) => t.key === planned.templateKey)!.name }
+  }, [session.plannedSessionId])
+
+  return (
+    <Screen title="Séance terminée">
+      <Card title="Bravo, c’est fait">
+        <p>
+          {Math.max(1, Math.round(summary.seconds / 60))} minutes · {summary.sets} séries
+          {summary.volumeKg > 0 && ` · ${summary.volumeKg.toLocaleString('fr-FR')} kg soulevés`}
+          {session.cardio?.done && ` · ${session.cardio.minutes} min de cardio`}
+        </p>
+      </Card>
+      {summary.records.length > 0 && (
+        <Card title="★ Tes records">
+          <ul>
+            {summary.records.map(({ exerciseId, set }) => {
+              const exercise = EXERCISE_BY_ID.get(exerciseId)!
+              return (
+                <li key={exerciseId}>
+                  {exercise.name} : {describeSet(set, exercise)}
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+      )}
+      <Card title="Comment était la séance ?">
+        <FeelingChoice value={feeling} onSelect={setFeeling} />
+      </Card>
+      <Stepper label="Calories de la montre (facultatif)" value={calories} step={10} onChange={setCalories} />
+      {next && (
+        <p className="sentence">
+          Prochaine séance : {formatDate(next.date)}, {next.name}.
+        </p>
+      )}
+      <div className="dock">
+        <div className="split">
+          <button type="button" className="secondary" onClick={onBack}>Retour</button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              void finishSession(db, session.id, now, {
+                ...(feeling && { feeling }),
+                ...(calories !== undefined && { calories }),
+              }).then(onClose)
+            }
+          >
+            Enregistrer
+          </button>
+        </div>
+      </div>
+    </Screen>
+  )
+}
+
+type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish'
+
+function Running({ session, previous, onClose }: { session: Session; previous: Session[]; onClose: () => void }) {
+  const [view, setView] = useState<View>('auto')
+  const [index, setIndex] = useState(() => nextExercise(session.exercises))
+  const [sheet, setSheet] = useState<string[]>([])
+  const [confirmStop, setConfirmStop] = useState(false)
+  const wakeLock = useWakeLock(true)
+  const now = useNow()
+
+  const change: Change = (update) => void updateSession(db, session.id, update)
+  const goNext = () => {
+    // On quitte l'exercice actuel : il ne doit pas être reproposé, même avant la mise à jour de la base.
+    const rest = session.exercises.map((e, i) => (i === index ? { ...e, skipped: true } : e))
+    setIndex(nextExercise(rest, index ?? -1))
+  }
+  const entry = index === null ? undefined : session.exercises[index]
+  const done = session.exercises.reduce((total, e) => total + e.done.length, 0)
+  const cardioLeft = session.cardio && !session.cardio.done
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [view, index, sheet])
+
+  const rest = session.rest && (
+    <RestTimer
+      endsAt={session.rest.endsAt}
+      seconds={session.rest.seconds}
+      onAdjust={(delta) =>
+        change((workout) =>
+          workout.rest
+            ? { ...workout, rest: { endsAt: workout.rest.endsAt + delta * 1000, seconds: Math.max(1, workout.rest.seconds + delta) } }
+            : workout,
+        )
+      }
+      onClose={() => change(({ rest: _, ...workout }) => workout)}
+    />
+  )
+
+  if (view === 'sheet' && sheet.length > 0) {
+    return (
+      <>
+        {rest}
+        <ExerciseSheet
+          exercise={EXERCISE_BY_ID.get(sheet[sheet.length - 1])!}
+          onOpen={(id) => setSheet([...sheet, id])}
+          onBack={() => {
+            if (sheet.length === 1) setView('auto')
+            setSheet(sheet.slice(0, -1))
+          }}
+        />
+      </>
+    )
+  }
+  if (view === 'replace' && index !== null && entry) {
+    return (
+      <Replace
+        session={session}
+        index={index}
+        onBack={() => setView('auto')}
+        onPick={(exercise) => {
+          const before = EXERCISE_BY_ID.get(entry.exerciseId)!.measure
+          change((workout) => replaceExercise(workout, index, exercise, before))
+          // Les séries faites restent sur l'ancien exercice, placé juste avant le nouveau.
+          if (entry.done.length > 0) setIndex(index + 1)
+          setView('auto')
+        }}
+      />
+    )
+  }
+  if (view === 'finish') return <Finish session={session} previous={previous} onBack={() => setView('list')} onClose={onClose} />
+
+  const header = (
+    <header className="workout-head">
+      <button type="button" onClick={onClose}>Quitter</button>
+      <span aria-label="Durée de la séance">{formatDuration(elapsedSeconds(session.startedAt, now))}</span>
+      <button type="button" onClick={() => setView(view === 'list' ? 'auto' : 'list')}>
+        {view === 'list' ? 'Fermer' : 'Déroulé'}
+      </button>
+    </header>
+  )
+
+  if (view === 'list' || (index === null && !cardioLeft)) {
+    return (
+      <>
+        {header}
+        {rest}
+        <Screen title={session.name}>
+          {session.exercises.map((item, i) => (
+            <button
+              key={i}
+              type="button"
+              className="row"
+              onClick={() => {
+                if (item.skipped) {
+                  change((workout) => ({
+                    ...workout,
+                    exercises: workout.exercises.map((e, j) => (j === i ? { ...e, skipped: false } : e)),
+                  }))
+                }
+                setIndex(i)
+                setView('auto')
+              }}
+            >
+              {EXERCISE_BY_ID.get(item.exerciseId)!.name}
+              <small className={isExerciseOver(item) ? 'dose' : ''}>
+                {item.done.length} / {item.sets} séries{item.skipped && ' · passé'}
+              </small>
+            </button>
+          ))}
+          {session.cardio && <p>Cardio : {session.cardio.done ? 'fait' : 'à la fin'}.</p>}
+          {done === 0 && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                if (!confirmStop) return setConfirmStop(true)
+                void discardSession(db, session.id).then(onClose)
+              }}
+            >
+              {confirmStop ? 'Toucher encore pour annuler la séance' : 'Annuler la séance'}
+            </button>
+          )}
+          <div className="dock">
+            <button type="button" className="primary" onClick={() => setView('finish')} disabled={done === 0}>
+              Terminer la séance
+            </button>
+          </div>
+        </Screen>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {header}
+      {wakeLock === 'refused' || wakeLock === 'unsupported' ? (
+        <p className="warning">L’écran peut se mettre en veille : le chrono restera juste.</p>
+      ) : null}
+      {rest}
+      {!session.warmupDone ? (
+        <>
+          <h1>Échauffement</h1>
+          <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>
+          <p>Le signal de fin de repos suit le mode silencieux de ton iPhone : active la sonnerie pour l’entendre.</p>
+          <Stopwatch label="Lancer le chrono" />
+          <div className="dock">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                unlockSound()
+                beep()
+                change((workout) => ({ ...workout, warmupDone: true }))
+              }}
+            >
+              Échauffement fait
+            </button>
+          </div>
+        </>
+      ) : index !== null && entry ? (
+        <CurrentExercise
+          key={`${index}-${entry.exerciseId}`}
+          session={session}
+          index={index}
+          history={exerciseHistory(previous, entry.exerciseId)}
+          change={change}
+          onNext={goNext}
+          onSheet={() => {
+            setSheet([entry.exerciseId])
+            setView('sheet')
+          }}
+          onReplace={() => setView('replace')}
+        />
+      ) : (
+        <Cardio cardio={session.cardio!} change={change} />
+      )}
+    </>
+  )
+}
+
+export function Workout({ onClose }: { onClose: () => void }) {
+  const data = useLiveQuery(async () => {
+    const last = await db.sessions.orderBy('id').last()
+    return {
+      session: last && last.endedAt === undefined ? last : null,
+      previous: await finishedSessions(db),
+    }
+  })
+  if (!data?.session) return null
+  return <Running session={data.session} previous={data.previous} onClose={onClose} />
+}

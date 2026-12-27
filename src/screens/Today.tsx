@@ -1,14 +1,21 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { LevelBadge, XpBar } from '../components/game'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
 import { usePlan } from '../components/usePlan'
+import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
+import { activeSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
 import type { SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
-function NextSession({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionTemplate) => void }) {
+function NextSession({ plan, onOpen, onStart }: {
+  plan: CurrentPlan
+  onOpen: (template: SessionTemplate) => void
+  onStart: ScreenProps['onStart']
+}) {
   const [next] = plan.upcoming
   if (!next) {
     return (
@@ -25,17 +32,29 @@ function NextSession({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: S
         {!isToday && `${formatDate(next.date)} : `}
         {template.name}, {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes.
       </p>
-      <button type="button" className="primary" onClick={() => onOpen(template)}>
-        Voir la séance
+      <button type="button" className="primary spaced" onClick={() => onStart(template, false)}>
+        Commencer la séance
       </button>
+      <div className="split even">
+        <button type="button" className="secondary" onClick={() => onOpen(template)}>
+          Voir la séance
+        </button>
+        <button type="button" className="secondary" onClick={() => onStart(template, true)}>
+          Express 20 min
+        </button>
+      </div>
     </Card>
   )
 }
 
-export function Today({ onQuestionnaire }: ScreenProps) {
+export function Today({ onQuestionnaire, onStart, onResume }: ScreenProps) {
   const plan = usePlan()
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
-  if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} />
+  const active = useLiveQuery(() => activeSession(db))
+  const doneToday = useLiveQuery(
+    () => db.sessions.where('date').equals(toIsoDate(new Date())).filter((s) => s.endedAt !== undefined).count(),
+  )
+  if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   return (
     <Screen title="Aujourd'hui">
       {/* Emplacement niveau et XP : valeurs de départ, calculées plus tard depuis le journal d'XP. */}
@@ -51,7 +70,20 @@ export function Today({ onQuestionnaire }: ScreenProps) {
           </button>
         </Card>
       )}
-      {plan && <NextSession plan={plan} onOpen={setOpened} />}
+      {active && (
+        <Card title="Séance en cours">
+          <p>{active.name} : tes séries sont gardées.</p>
+          <button type="button" className="primary" onClick={onResume}>
+            Reprendre la séance
+          </button>
+        </Card>
+      )}
+      {!active && !!doneToday && (
+        <Card title="Séance du jour faite ✓">
+          <p>Bien joué. Le repos fait partie du programme.</p>
+        </Card>
+      )}
+      {plan && !active && <NextSession plan={plan} onOpen={setOpened} onStart={onStart} />}
       {plan && (plan.profile.why || plan.profile.target) && (
         <Card title="Ton pourquoi">
           {plan.profile.why && <p>{plan.profile.why}</p>}

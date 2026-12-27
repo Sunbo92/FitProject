@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { EXERCISE_BY_ID } from '../data/exercises'
+import { generateProgram } from './program'
+import {
+  durationSeconds,
+  logSet,
+  nextExercise,
+  replaceExercise,
+  startWorkout,
+  suggestSet,
+  summarize,
+  undoSet,
+  victory,
+  type SetLog,
+} from './workout'
+
+const program = generateProgram(
+  { goal: 'forme', trainingDays: [0, 3], sessionMinutes: 60, equipment: ['machine', 'cardio', 'halteres'], constraints: [] },
+  EXERCISE_BY_ID,
+  '2001-01-01',
+)
+const template = program.templates[0]
+const set = (weightKg: number, reps: number, at = 0): SetLog => ({ weightKg, reps, at })
+
+describe('séance', () => {
+  it('reprend la séance type, et la version express la raccourcit', () => {
+    const full = startWorkout(template, '2001-01-01', 0, false)
+    expect(full.exercises).toHaveLength(template.exercises.length)
+    expect(full.cardio).toEqual(template.cardio)
+    const express = startWorkout(template, '2001-01-01', 0, true)
+    expect(express.exercises).toHaveLength(3)
+    expect(express.exercises.every((e) => e.sets === 2)).toBe(true)
+    expect(express.cardio).toBeUndefined()
+  })
+
+  it('lance le repos à chaque série, sauf après la toute dernière', () => {
+    let workout = startWorkout(template, '2001-01-01', 0, true)
+    workout = logSet(workout, 0, set(20, 10, 1000))
+    expect(workout.rest).toEqual({ endsAt: 1000 + workout.exercises[0].restSeconds * 1000, seconds: workout.exercises[0].restSeconds })
+    expect(undoSet(workout, 0)).toMatchObject({ exercises: [{ done: [] }, {}, {}] })
+    for (const index of [0, 1, 1, 2, 2]) workout = logSet(workout, index, set(20, 10, 2000))
+    expect(workout.rest).toBeUndefined()
+    expect(nextExercise(workout.exercises)).toBeNull()
+  })
+
+  it('passe à l’exercice suivant puis revient à ceux laissés de côté', () => {
+    const { exercises } = startWorkout(template, '2001-01-01', 0, true)
+    expect(nextExercise(exercises)).toBe(0)
+    expect(nextExercise(exercises, 2)).toBe(0)
+  })
+
+  it('remplace un exercice en gardant les séries déjà faites', () => {
+    const other = EXERCISE_BY_ID.get('goblet-squat')!
+    const started = startWorkout(template, '2001-01-01', 0, false)
+    const untouched = replaceExercise(started, 0, other, 'reps')
+    expect(untouched.exercises).toHaveLength(started.exercises.length)
+    expect(untouched.exercises[0]).toMatchObject({ exerciseId: 'goblet-squat', sets: 3, replacedId: started.exercises[0].exerciseId })
+    const half = replaceExercise(logSet(started, 0, set(20, 10)), 0, other, 'reps')
+    expect(half.exercises[0]).toMatchObject({ exerciseId: started.exercises[0].exerciseId, sets: 1 })
+    expect(half.exercises[1]).toMatchObject({ exerciseId: 'goblet-squat', sets: 2, done: [] })
+  })
+
+  it('préremplit depuis la série précédente, sinon la dernière fois', () => {
+    const [entry] = startWorkout(template, '2001-01-01', 0, false).exercises
+    expect(suggestSet(entry, [])).toEqual({ reps: entry.range[0] })
+    expect(suggestSet(entry, [[set(30, 9)]])).toEqual({ weightKg: 30, reps: 9 })
+    expect(suggestSet({ ...entry, done: [set(35, 8)] }, [[set(30, 9)]])).toEqual({ weightKg: 35, reps: 8 })
+  })
+
+  it('signale records et progrès, jamais la première fois', () => {
+    const history = [[set(40, 10), set(40, 10)], [set(30, 10), set(30, 10)]]
+    expect(victory([set(50, 10)], 0, [])).toBeNull()
+    expect(victory([set(42.5, 8)], 0, history)).toBe('record')
+    expect(victory([set(40, 11)], 0, history)).toBe('record')
+    expect(victory([set(35, 10)], 0, history)).toBe('progress')
+    expect(victory([set(30, 10)], 0, history)).toBeNull()
+    expect(victory([set(42.5, 8), set(42.5, 8)], 1, history)).toBe('progress')
+    // Traction assistée : moins d'aide est un record.
+    expect(victory([set(20, 8)], 0, [[set(25, 8)]], true)).toBe('record')
+    expect(victory([set(30, 8)], 0, [[set(25, 8)]], true)).toBeNull()
+  })
+
+  it('résume la séance, sans compter le temps oublié à la fin', () => {
+    const before = { ...logSet(startWorkout(template, '2001-01-01', 0, true), 0, set(20, 10)), endedAt: 1 }
+    let workout = startWorkout(template, '2001-01-04', 1_000_000, true)
+    workout = logSet(workout, 0, set(22.5, 10, 1_300_000))
+    workout = logSet(workout, 0, set(25, 10, 1_600_000))
+    expect(durationSeconds(workout, 9_000_000)).toBe(1200)
+    const summary = summarize(workout, [before], 1_700_000)
+    expect(summary).toMatchObject({ seconds: 700, sets: 2, volumeKg: 475 })
+    expect(summary.records).toEqual([{ exerciseId: workout.exercises[0].exerciseId, set: set(25, 10, 1_600_000) }])
+  })
+})

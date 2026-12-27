@@ -62,12 +62,12 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
   )
 }
 
-export function Program({ onQuestionnaire }: ScreenProps) {
+export function Program({ onQuestionnaire, onStart }: ScreenProps) {
   const [library, setLibrary] = useState(false)
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
   const plan = usePlan()
   if (library) return <ExerciseLibrary onClose={() => setLibrary(false)} />
-  if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} />
+  if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   return (
     <Screen title="Programme">
       {plan && <Plan plan={plan} onOpen={setOpened} />}

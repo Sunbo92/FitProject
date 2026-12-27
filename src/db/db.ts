@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Profile } from '../engines/profile'
 import type { Program as GeneratedProgram } from '../engines/program'
+import type { Workout } from '../engines/workout'
 
 // Données de l'utilisateur uniquement. Les exercices et recettes sont des JSON dans src/data.
 // Chaque lot complète les types ; tout changement d'index passe par une nouvelle version().
@@ -14,7 +15,7 @@ export interface PlannedSession {
   date: string
   status: 'planned' | 'done' | 'moved'
 }
-export interface Session { id: number; date: string }
+export interface Session extends Workout { id: number }
 export interface Measure { id: number; date: string; weightKg?: number }
 export interface WeeklyMenu { id: number; weekStart: string }
 

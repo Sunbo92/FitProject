@@ -51,7 +51,7 @@ export async function createProgram(db: AppDatabase, profile: Profile, today: st
     const earliest = doneToday ? addDays(today, 1) : today
     const start = startDate > earliest ? startDate : earliest
 
-    const program = generateProgram(profile, EXERCISE_BY_ID, start, isGuidedPhase(await db.sessions.count()))
+    const program = generateProgram(profile, EXERCISE_BY_ID, start, isGuidedPhase(await db.sessions.filter((s) => s.endedAt !== undefined).count()))
     const programId = await db.programs.add(program)
     await db.plannedSessions.bulkAdd(
       generateCalendar(program, profile.trainingDays).map((entry) => ({ ...entry, programId })),

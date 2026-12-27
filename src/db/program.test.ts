@@ -48,7 +48,8 @@ describe('programme enregistré', () => {
   it('propose les poids libres après 16 séances', async () => {
     await saveProfile(db, profile, MONDAY)
     expect((await loadPlan(db, MONDAY))!.program.guided).toBe(true)
-    await db.sessions.bulkAdd(Array.from({ length: 16 }, () => ({ date: MONDAY })))
+    const done = { date: MONDAY, name: '', templateKey: '', express: false, startedAt: 0, endedAt: 1, exercises: [] }
+    await db.sessions.bulkAdd(Array.from({ length: 16 }, () => ({ ...done })))
     await createProgram(db, profile, '2001-03-01', '2001-03-01')
     expect((await loadPlan(db, '2001-03-01'))!.program.guided).toBe(false)
   })

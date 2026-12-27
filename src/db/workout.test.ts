@@ -1,0 +1,48 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Profile } from '../engines/profile'
+import { logSet } from '../engines/workout'
+import { AppDatabase } from './db'
+import { createProgram, loadPlan, saveProfile } from './program'
+import { activeSession, discardSession, finishSession, startSession, updateSession } from './workout'
+
+const MONDAY = '2001-01-01'
+const profile: Profile = {
+  id: 1, sex: 'femme', birthYear: 1970, heightCm: 170, weightKg: 70,
+  goal: 'forme', why: '', target: '', trainingDays: [0, 3], sessionMinutes: 60,
+  equipment: ['machine', 'cardio'], constraints: [], food: { servings: 1, excluded: [] },
+}
+
+describe('séance enregistrée', () => {
+  let db: AppDatabase
+  beforeEach(async () => {
+    db = new AppDatabase('test-seance')
+    await saveProfile(db, profile, MONDAY)
+  })
+  afterEach(() => db.delete())
+
+  it('garde les séries, puis coche la séance prévue à la fin', async () => {
+    const plan = (await loadPlan(db, MONDAY))!
+    const id = await startSession(db, plan.program.templates[0], MONDAY, 0)
+    expect(await startSession(db, plan.program.templates[1], MONDAY, 0)).toBe(id)
+    await updateSession(db, id, (w) => logSet(w, 0, { weightKg: 20, reps: 10, at: 1000 }))
+    expect((await activeSession(db))!.exercises[0].done).toHaveLength(1)
+
+    await finishSession(db, id, 2000, { feeling: 'correct' })
+    expect(await activeSession(db)).toBeNull()
+    const saved = (await db.sessions.get(id))!
+    expect(saved).toMatchObject({ endedAt: 2000, feeling: 'correct' })
+    expect(saved.rest).toBeUndefined()
+    expect(await db.plannedSessions.get(saved.plannedSessionId!)).toMatchObject({ status: 'done', date: MONDAY })
+    expect((await loadPlan(db, MONDAY))!.upcoming).toHaveLength(15)
+  })
+
+  it('ne coche rien si la séance est annulée, et ne la compte pas', async () => {
+    const plan = (await loadPlan(db, MONDAY))!
+    const id = await startSession(db, plan.program.templates[0], MONDAY, 0)
+    await createProgram(db, profile, MONDAY, MONDAY)
+    expect((await db.programs.toArray()).at(-1)!.guided).toBe(true)
+    await discardSession(db, id)
+    expect((await loadPlan(db, MONDAY))!.upcoming).toHaveLength(16)
+  })
+})

@@ -6,7 +6,11 @@ import { describeSets, slotReason, WARMUP_MINUTES, type SessionTemplate } from '
 import { ExerciseSheet } from './ExerciseSheet'
 import { Card, Screen } from './Screen'
 
-export function SessionDetail({ template, onBack }: { template: SessionTemplate; onBack: () => void }) {
+export function SessionDetail({ template, onBack, onStart }: {
+  template: SessionTemplate
+  onBack: () => void
+  onStart: (template: SessionTemplate, express: boolean) => void
+}) {
   // Fiches ouvertes à la suite, comme dans la bibliothèque.
   const [opened, setOpened] = useState<string[]>([])
   const current = opened.length > 0 ? EXERCISE_BY_ID.get(opened[opened.length - 1]) : undefined
@@ -50,10 +54,19 @@ export function SessionDetail({ template, onBack }: { template: SessionTemplate;
           <small>À un rythme où tu peux encore parler. Il améliore ton souffle et augmente la dépense.</small>
         </button>
       )}
+      <p>Pas le temps ? La version express : les 3 premiers exercices, 2 séries, environ 20 minutes.</p>
+      <button type="button" className="secondary" onClick={() => onStart(template, true)}>
+        Version express
+      </button>
       <div className="dock">
-        <button type="button" className="primary" onClick={onBack}>
-          Retour
-        </button>
+        <div className="split">
+          <button type="button" className="secondary" onClick={onBack}>
+            Retour
+          </button>
+          <button type="button" className="primary" onClick={() => onStart(template, false)}>
+            Commencer la séance
+          </button>
+        </div>
       </div>
     </Screen>
   )
