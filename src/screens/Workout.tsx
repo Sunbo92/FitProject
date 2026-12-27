@@ -7,6 +7,7 @@ import { Field } from '../components/form'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { MuscleMap } from '../components/MuscleMap'
 import { RestTimer } from '../components/RestTimer'
+import { ConfirmButton } from '../components/ConfirmButton'
 import { Card, Screen } from '../components/Screen'
 import { Stepper } from '../components/Stepper'
 import { Summit } from '../components/Summit'
@@ -35,6 +36,7 @@ import {
   logSet,
   nextExercise,
   replaceExercise,
+  stepBack,
   summarize,
   undoSet,
   usesWeight,
@@ -60,7 +62,8 @@ function describeSetsDone(sets: SetLog[], exercise: Exercise): string {
   return `${formatKg(weightKg)} × ${sets.map((set) => set.reps).join(', ')} ${exercise.measure === 'time' ? 's' : 'rép.'}`
 }
 
-type Change = (change: (workout: WorkoutState) => WorkoutState) => void
+/** `undoable` à faux pour les réglages (chrono, notes) : « Retour » ne les compte pas. */
+type Change = (change: (workout: WorkoutState) => WorkoutState, undoable?: boolean) => void
 
 /** Chrono montant : démarre sur appui, se calcule depuis l'heure de départ. */
 function Stopwatch({ onStop, label }: { label: string; onStop?: (seconds: number) => void }) {
@@ -249,7 +252,7 @@ function CurrentExercise({ session, index, history, settings, target, change, on
               change((workout) => ({
                 ...workout,
                 exercises: workout.exercises.map((e, i) => (i === index ? { ...e, settings: text } : e)),
-              }))
+              }), false)
             }
             setPlacing(false)
             window.scrollTo(0, 0)
@@ -588,7 +591,38 @@ function Finish({ session, previous, gameData, onBack, onClose, onBlockEnd }: {
   )
 }
 
-type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish'
+/** Sortir de la séance, sans jamais être coincé : pause, enregistrer ou tout effacer. */
+function Quit({ done, onStay, onPause, onFinish, onDiscard }: {
+  done: number
+  onStay: () => void
+  onPause: () => void
+  onFinish: () => void
+  onDiscard: () => void
+}) {
+  return (
+    <Screen title="Quitter la séance ?">
+      <button type="button" className="row" onClick={onPause}>
+        Mettre en pause
+        <small>Tes séries sont gardées. Tu reprends depuis Aujourd’hui.</small>
+      </button>
+      {done > 0 && (
+        <button type="button" className="row" onClick={onFinish}>
+          Terminer et enregistrer
+          <small>La séance s’arrête là, avec ce que tu as fait.</small>
+        </button>
+      )}
+      <Card title="Abandonner">
+        <p>Rien n’est gardé : ni séries, ni XP, ni record. La séance reste à faire.</p>
+        <ConfirmButton label="Abandonner la séance" confirm="Toucher encore pour tout effacer" onConfirm={onDiscard} />
+      </Card>
+      <div className="dock">
+        <button type="button" className="primary" onClick={onStay}>Continuer la séance</button>
+      </div>
+    </Screen>
+  )
+}
+
+type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish' | 'quit'
 
 function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEnd }: {
   session: Session
@@ -601,11 +635,22 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEn
   const [view, setView] = useState<View>('auto')
   const [index, setIndex] = useState(() => nextExercise(session.exercises))
   const [sheet, setSheet] = useState<string[]>([])
-  const [confirmStop, setConfirmStop] = useState(false)
+  // Gestes annulables, du plus ancien au plus récent.
+  const [past, setPast] = useState<{ workout: Session; index: number | null }[]>([])
   const wakeLock = useWakeLock(true)
   const now = useNow()
 
-  const change: Change = (update) => void updateSession(db, session.id, update)
+  const change: Change = (update, undoable = true) => {
+    if (undoable) setPast((steps) => [...steps, { workout: session, index }])
+    void updateSession(db, session.id, update)
+  }
+  const goBack = () => {
+    const step = past.at(-1)!
+    setPast(past.slice(0, -1))
+    void updateSession(db, session.id, (current) => stepBack(current, step.workout))
+    setIndex(step.index)
+    setView('auto')
+  }
   const goNext = () => {
     // On quitte l'exercice actuel : il ne doit pas être reproposé, même avant la mise à jour de la base.
     const rest = session.exercises.map((e, i) => (i === index ? { ...e, skipped: true } : e))
@@ -635,9 +680,9 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEn
           workout.rest
             ? { ...workout, rest: { endsAt: workout.rest.endsAt + delta * 1000, seconds: Math.max(1, workout.rest.seconds + delta) } }
             : workout,
-        )
+        false)
       }
-      onClose={() => change(({ rest: _, ...workout }) => workout)}
+      onClose={() => change(({ rest: _, ...workout }) => workout, false)}
     />
   )
 
@@ -677,9 +722,26 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEn
   }
   if (view === 'finish') return <Finish session={session} previous={previous} gameData={gameData} onBack={() => setView('list')} onClose={onClose} onBlockEnd={onBlockEnd} />
 
+  if (view === 'quit') {
+    return (
+      <Quit
+        done={done}
+        onStay={() => setView('auto')}
+        onPause={onClose}
+        onFinish={() => setView('finish')}
+        onDiscard={() => void discardSession(db, session.id).then(onClose)}
+      />
+    )
+  }
+
   const header = (
     <header className="workout-head">
-      <button type="button" onClick={onClose}>Quitter</button>
+      <span className="head-start">
+        <button type="button" onClick={() => setView('quit')}>Quitter</button>
+        {past.length > 0 && (
+          <button type="button" aria-label="Revenir en arrière" onClick={goBack}>↶ Retour</button>
+        )}
+      </span>
       <span aria-label="Durée de la séance">{formatDuration(elapsedSeconds(session.startedAt, now))}</span>
       <button type="button" onClick={() => setView(view === 'list' ? 'auto' : 'list')}>
         {view === 'list' ? 'Fermer' : 'Déroulé'}
@@ -726,18 +788,6 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEn
             </button>
           ))}
           {session.cardio && <p>Cardio : {session.cardio.done ? 'fait' : 'à la fin'}.</p>}
-          {done === 0 && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                if (!confirmStop) return setConfirmStop(true)
-                void discardSession(db, session.id).then(onClose)
-              }}
-            >
-              {confirmStop ? 'Toucher encore pour annuler la séance' : 'Annuler la séance'}
-            </button>
-          )}
           <div className="dock">
             <button type="button" className="primary" onClick={() => setView('finish')} disabled={done === 0}>
               Terminer la séance
@@ -802,7 +852,7 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEn
         </>
       ) : index !== null && entry ? (
         <CurrentExercise
-          key={`${index}-${entry.exerciseId}`}
+          key={`${index}-${entry.exerciseId}-${session.undos ?? 0}`}
           session={session}
           index={index}
           history={exerciseHistory(previous, entry.exerciseId)}
@@ -817,7 +867,7 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose, onBlockEn
           onReplace={() => setView('replace')}
         />
       ) : (
-        <Cardio cardio={session.cardio!} change={change} />
+        <Cardio key={session.undos ?? 0} cardio={session.cardio!} change={change} />
       )}
     </>
   )

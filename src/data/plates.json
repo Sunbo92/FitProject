@@ -1,0 +1,17 @@
+{
+  "petit-dejeuner": [
+    { "text": "Un grand bol de skyr, flocons d’avoine et une banane", "foods": ["Produits laitiers", "Gluten"] },
+    { "text": "Deux œufs, deux tranches de pain complet et un fromage blanc", "foods": ["Œufs", "Gluten", "Produits laitiers"] },
+    { "text": "Un grand bol de fromage blanc, fruits rouges et une poignée d’amandes", "foods": ["Produits laitiers", "Fruits à coque"] },
+    { "text": "Tofu brouillé aux légumes, pommes de terre et un fruit", "foods": [] },
+    { "text": "Houmous, bâtonnets de carotte, galettes de riz et un fruit", "foods": [] }
+  ],
+  "dejeuner": [
+    { "text": "La moitié de l’assiette en légumes, un blanc de poulet, un poing de riz", "foods": ["Volaille"] },
+    { "text": "Sandwich complet au thon, crudités et un yaourt", "foods": ["Poisson", "Gluten", "Produits laitiers"] },
+    { "text": "Lentilles, légumes rôtis et deux œufs", "foods": ["Œufs"] },
+    { "text": "Bœuf haché 5 %, pommes de terre et haricots verts", "foods": ["Viande rouge"] },
+    { "text": "Tofu, quinoa et légumes sautés", "foods": [] },
+    { "text": "Haricots rouges, riz et légumes", "foods": [] }
+  ]
+}

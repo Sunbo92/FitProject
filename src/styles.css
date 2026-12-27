@@ -291,7 +291,9 @@ a.secondary { display: flex; align-items: center; justify-content: center; text-
   font-family: var(--display); font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .workout-head button { padding: 0; font: 600 1rem system-ui, sans-serif; text-align: left; }
-.workout-head button:last-of-type { text-align: right; }
+.workout-head > button:last-of-type { text-align: right; }
+.head-start { display: flex; gap: 14px; }
+.head-start button { white-space: nowrap; }
 .route { grid-column: 1 / -1; display: flex; gap: 5px; }
 .route i { flex: 1; height: 7px; border-radius: 4px; background: var(--raised); overflow: hidden; }
 .route i.current { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--text); }
@@ -371,6 +373,25 @@ h1.exercise { font-size: 1.95rem; margin: 0; }
 .shop input:checked::after { content: ''; width: 7px; height: 13px; margin-top: -3px; border: solid var(--on-done); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .shop label:has(input:checked) { background: none; color: var(--muted); }
 .shop label:has(input:checked) span { text-decoration: line-through; }
+
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 14px; }
+.days button {
+  min-height: 60px; padding: 4px 0; border: 0; border-radius: 14px; background: var(--surface); color: var(--text);
+  font-family: var(--display); font-size: 1.35rem; font-weight: 700; line-height: 1.1;
+}
+.days small { display: block; color: var(--muted); font: 500 0.7rem system-ui, sans-serif; }
+.days button[aria-current] small { color: var(--accent); font-weight: 700; }
+.days button.full, .days button.full small { background: var(--done); color: var(--on-done); }
+.days button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.habits { margin-bottom: 6px; }
+.habits .shop label { background: var(--raised); }
+.habits .shop label:has(input:checked) { background: none; color: var(--done); }
+.habits .shop label:has(input:checked) span { text-decoration: none; }
+.habits .shop label:has(input:disabled) { opacity: 0.6; }
+.guide + .guide { margin-top: 16px; }
+.guide p { margin-bottom: 6px; }
+.rested .mission-name { font-size: 1.6rem; color: var(--on-done); }
+.rested h2 .icon, .rested .link { color: var(--on-done); }
 
 /* Calendrier */
 .month-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }

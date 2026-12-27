@@ -8,6 +8,7 @@ import {
   nextExercise,
   replaceExercise,
   startWorkout,
+  stepBack,
   summarize,
   undoSet,
   victory,
@@ -41,6 +42,14 @@ describe('séance', () => {
     for (const index of [0, 1, 1, 2, 2]) workout = logSet(workout, index, set(20, 10, 2000))
     expect(workout.rest).toBeUndefined()
     expect(nextExercise(workout.exercises)).toBeNull()
+  })
+
+  it('revient en arrière, en gardant le repos si aucune série n’est retirée', () => {
+    const start = startWorkout(template, '2001-01-01', 0, true)
+    const one = logSet(start, 0, set(20, 10, 1000))
+    expect(stepBack(one, start)).toEqual({ ...start, undos: 1 })
+    const skipped = { ...one, exercises: one.exercises.map((e, i) => (i === 1 ? { ...e, skipped: true } : e)) }
+    expect(stepBack(skipped, one)).toEqual({ ...one, undos: 1 })
   })
 
   it('passe à l’exercice suivant puis revient à ceux laissés de côté', () => {

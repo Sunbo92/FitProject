@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from './dates'
 import type { Exercise, MuscleGroup } from './exercises'
+import { MENU_POINTS, mealPoints, type MealDay } from './mealDay'
 import { increment, prescribe } from './progression'
 import { STEP_GOAL } from './steps'
 import { QUEST_XP, type QuestInfo } from './quests'
@@ -22,6 +23,7 @@ export interface GameData {
   quests: QuestInfo[]
   measures: ({ date: string } & BodyMeasures)[]
   menus: { weekStart: string; bought: Record<string, number> }[]
+  mealDays: MealDay[]
   today: string
   /** Séances par semaine, pour une semaine sans quête principale enregistrée. */
   weeklyGoal: number
@@ -193,14 +195,14 @@ export interface Gauge { level: number; value: number; max: number }
 /** Jauge à paliers réguliers. */
 const gauge = (points: number, step: number): Gauge => ({ level: 1 + Math.floor(points / step), value: points % step, max: step })
 
-const STEPS = { force: 10, endurance: 60, regularite: 2, nutrition: 2, muscle: 30 } as const
+const STEPS = { force: 10, endurance: 60, regularite: 2, nutrition: 2 * MENU_POINTS, muscle: 30 } as const
 
 export type AttributeId = 'force' | 'endurance' | 'regularite' | 'nutrition'
 export const ATTRIBUTES: Record<AttributeId, { label: string; unit: string }> = {
   force: { label: 'Force', unit: 'points de score' },
   endurance: { label: 'Endurance', unit: 'minutes de cardio' },
   regularite: { label: 'Régularité', unit: 'semaines réussies' },
-  nutrition: { label: 'Nutrition', unit: 'menus et courses' },
+  nutrition: { label: 'Nutrition', unit: 'points repas' },
 }
 
 interface Facts {
@@ -247,7 +249,7 @@ export interface Game extends Level {
   achievements: string[]
 }
 
-export function computeGame({ sessions, quests, measures, menus, today, weeklyGoal, library }: GameData): Game {
+export function computeGame({ sessions, quests, measures, menus, mealDays, today, weeklyGoal, library }: GameData): Game {
   const reports = sessionReports(sessions, library)
   const weeks = gameWeeks(reports, quests, weeklyGoal, today)
   const streak = streakOf(weeks, today)
@@ -289,7 +291,10 @@ export function computeGame({ sessions, quests, measures, menus, today, weeklyGo
       force: gauge((strength ?? 100) - 100, STEPS.force),
       endurance: gauge(reports.reduce((total, r) => total + cardioMinutes(r.session), 0), STEPS.endurance),
       regularite: gauge(weeks.filter((w) => w.success).length, STEPS.regularite),
-      nutrition: gauge(started.length + started.filter((m) => Object.keys(m.bought).length > 0).length, STEPS.nutrition),
+      nutrition: gauge(
+        MENU_POINTS * (started.length + started.filter((m) => Object.keys(m.bought).length > 0).length) + mealPoints(mealDays),
+        STEPS.nutrition,
+      ),
     },
     muscles: Object.fromEntries([...muscleSets].map(([group, sets]) => [group, gauge(sets, STEPS.muscle)])),
     achievements: ACHIEVEMENTS.filter((a) => a.test(facts)).map((a) => a.id),

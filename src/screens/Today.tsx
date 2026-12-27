@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { BackupReminder, RestoreBackup } from '../components/Backup'
+import { ConfirmButton } from '../components/ConfirmButton'
 import { PlayerBar } from '../components/game'
 import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
 import { PostponeNotice, usePostpone } from '../components/postpone'
@@ -14,7 +15,7 @@ import { usePlan } from '../components/usePlan'
 import { RECIPE_BY_ID } from '../data/meals'
 import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
-import { activeSession } from '../db/workout'
+import { activeSession, discardSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
 import type { Dinner } from '../engines/menu'
 import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
@@ -125,6 +126,12 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
           <button type="button" className="primary" onClick={onResume}>
             Reprendre la séance
           </button>
+          <ConfirmButton
+            key={active.id}
+            label="Abandonner la séance"
+            confirm="Toucher encore : rien ne sera gardé"
+            onConfirm={() => void discardSession(db, active.id)}
+          />
         </Card>
       )}
       {!active && !!doneToday && (

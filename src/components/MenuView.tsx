@@ -3,21 +3,20 @@ import { MEAL_DATA, RECIPE_BY_ID } from '../data/meals'
 import { db, type WeeklyMenu } from '../db/db'
 import { regenerateMenu, replaceDinner } from '../db/menu'
 import { formatDate, toIsoDate } from '../engines/dates'
-import { alternatives, DINNER_SHARE, dinnerNutrition, isOnTarget, type Dinner, type Target } from '../engines/menu'
-import { isAllowed } from '../engines/nutrition'
+import { alternatives, DINNER_SHARE, dinnerNutrition, stillFits, type Dinner, type Target } from '../engines/menu'
 import { RecipeSheet } from './RecipeSheet'
 import { Card, Screen } from './Screen'
 
 interface Props { menu: WeeklyMenu; target: Target; servings: number; excluded: string[] }
 
-function Replacement({ menu, target, excluded, dinner, onClose }: Omit<Props, 'servings'> & { dinner: Dinner; onClose: () => void }) {
+export function Replacement({ menu, target, excluded, dinner, backLabel = 'Menu', onClose }: Omit<Props, 'servings'> & { dinner: Dinner; backLabel?: string; onClose: () => void }) {
   const options = alternatives(menu, dinner.date, target, excluded, MEAL_DATA)
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
   }, [])
   return (
     <>
-      <button type="button" className="back" onClick={onClose}>‹ Menu</button>
+      <button type="button" className="back" onClick={onClose}>‹ {backLabel}</button>
       <Screen title="Changer de dîner">
         <p>À la place de «{'\u00a0'}{RECIPE_BY_ID.get(dinner.recipeId)?.name}{'\u00a0'}». Les meilleurs choix sont en haut.</p>
         {options.length === 0 && <p>Aucune autre recette avec tes aliments exclus.</p>}
@@ -68,11 +67,7 @@ export function MenuView({ menu, target, servings, excluded, header, footer }: P
     return <Replacement menu={menu} target={target} excluded={excluded} dinner={changing} onClose={() => setChanging(null)} />
   }
 
-  const outdated = menu.dinners.some(({ date, recipeId, portion }) => {
-    const recipe = RECIPE_BY_ID.get(recipeId)!
-    return date >= today &&
-      (!isAllowed(recipe, MEAL_DATA.ingredients, excluded) || !isOnTarget(dinnerNutrition(recipe, portion, MEAL_DATA), target))
-  })
+  const outdated = menu.dinners.some((dinner) => dinner.date >= today && !stillFits(dinner, target, excluded, MEAL_DATA))
   const redo = () => {
     setConfirming(false)
     void regenerateMenu(db, menu.id, today, { target, excluded, seed: Date.now() })
