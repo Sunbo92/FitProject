@@ -138,13 +138,23 @@ ol.sets { list-style: none; padding: 0; margin: 10px 0 8px; }
 .sets li.done { background: var(--surface); color: var(--text); }
 .sets b { color: var(--gold); }
 .victory { color: var(--gold); font-weight: 700; text-align: center; }
-.stepper { display: grid; grid-template-columns: 1fr 56px 88px 56px; align-items: center; gap: 8px; margin: 0 0 8px; }
-.stepper label { color: var(--muted); font-size: 0.85rem; line-height: 1.25; }
-.stepper button, .stepper input { min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 700; }
-.stepper input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
-.dock .stepper, .dock .split { background: var(--bg); }
-.dock:has(.stepper) { background: var(--bg); padding-top: 4px; }
+.load-stepper { display: grid; grid-template-columns: 1fr 56px 88px 56px; align-items: center; gap: 8px; margin: 0 0 8px; }
+.load-stepper label { color: var(--muted); font-size: 0.85rem; line-height: 1.25; }
+.load-stepper button, .load-stepper input { min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.4rem; font-weight: 700; }
+.load-stepper input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.dock .load-stepper, .dock .split { background: var(--bg); }
+.dock:has(.load-stepper) { background: var(--bg); padding-top: 4px; }
 h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
-.meta { font-size: 0.9rem; margin-bottom: 8px; }
+.workout-meta { font-size: 0.9rem; margin-bottom: 8px; }
 .tools .secondary { min-height: 44px; font-size: 0.9rem; }
 .workout-head ~ .secondary { margin-bottom: 14px; }
+/* Repas */
+.needs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; text-align: center; color: var(--muted); }
+.needs strong { display: block; font-size: 1.9rem; color: var(--accent); }
+.card .ingredients { list-style: none; padding: 0; color: var(--text); }
+.ingredients li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.stepper { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.stepper button { width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font-size: 1.4rem; }
+.stepper button:disabled { opacity: 0.3; }
+.back { min-height: 44px; padding: 0 12px 0 0; border: 0; background: none; color: var(--accent); }
+.meta { margin-top: -12px; margin-bottom: 16px; }

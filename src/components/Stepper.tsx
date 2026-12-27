@@ -16,7 +16,7 @@ export function Stepper({ label, value, step, onChange }: {
     onChange(Math.max(0, Math.round(((value ?? 0) + delta) * 100) / 100))
   }
   return (
-    <div className="stepper">
+    <div className="load-stepper">
       <label htmlFor={id}>{label}</label>
       <button type="button" aria-label={`Moins : ${label}`} onClick={() => move(-step)}>−</button>
       <input

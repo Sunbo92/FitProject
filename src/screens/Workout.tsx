@@ -112,7 +112,7 @@ function CurrentExercise({ session, index, history, change, onNext, onSheet, onR
   return (
     <>
       <h1 className="exercise">{exercise.name}</h1>
-      <p className="meta">
+      <p className="workout-meta">
         {EQUIPMENT[exercise.equipment]} · {describeSets(entry, exercise.measure)}
         {last && (
           <>
