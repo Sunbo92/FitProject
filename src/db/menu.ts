@@ -1,5 +1,6 @@
-import { MEAL_DATA } from '../data/meals'
+import { MEAL_DATA, RECIPE_BY_ID } from '../data/meals'
 import { addDays } from '../engines/dates'
+import { recipeLog } from '../engines/foodLog'
 import type { MealDay } from '../engines/mealDay'
 import { dinnerDates, generateMenu, mondayOf, type Target } from '../engines/menu'
 import type { AppDatabase, WeeklyMenu } from './db'
@@ -65,10 +66,20 @@ export async function setInStock(db: AppDatabase, ingredientId: string, inStock:
 export const loadMenusFrom = (db: AppDatabase, date: string): Promise<WeeklyMenu[]> =>
   db.weeklyMenus.where('weekStart').aboveOrEqual(mondayOf(date)).sortBy('weekStart')
 
-/** Coche ou décoche une habitude, ou le dîner du jour. */
+/** Modifie une journée : habitudes, dîner fait, repas notés. */
 export async function updateMealDay(db: AppDatabase, date: string, change: (day: MealDay) => MealDay): Promise<void> {
   await db.transaction('rw', db.mealDays, async () => {
-    const { habits, dinnerDone } = (await db.mealDays.get(date)) ?? { habits: [], dinnerDone: false }
-    await db.mealDays.put({ id: date, ...change({ habits, dinnerDone }) })
+    const day: MealDay = (await db.mealDays.get(date)) ?? { habits: [], dinnerDone: false }
+    await db.mealDays.put({ ...change(day), id: date })
+  })
+}
+
+/** Journées de `from` à `to`, avec le dîner prévu au menu ce jour-là. */
+export async function loadMealDays(db: AppDatabase, from: string, to: string) {
+  const [days, menus] = await Promise.all([db.mealDays.where('id').between(from, to, true, true).toArray(), loadMenusFrom(db, from)])
+  return days.map((day) => {
+    const dinner = menus.flatMap((menu) => menu.dinners).find(({ date }) => date === day.id)
+    const recipe = dinner && RECIPE_BY_ID.get(dinner.recipeId)
+    return { date: day.id, day, ...(recipe && { planned: recipeLog(recipe, MEAL_DATA.ingredients, dinner.portion) }) }
   })
 }

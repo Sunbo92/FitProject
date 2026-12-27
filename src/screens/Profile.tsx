@@ -3,6 +3,7 @@ import { BackupControls } from '../components/Backup'
 import { beep, unlockSound } from '../components/beep'
 import { Choices } from '../components/form'
 import { LoadsPage } from '../components/LoadsPage'
+import { PhotoKeyCard } from '../components/PhotoKeyCard'
 import { Card, Screen } from '../components/Screen'
 import { StorageStatus } from '../components/StorageStatus'
 import { usePlan } from '../components/usePlan'
@@ -72,6 +73,7 @@ export function Profile({ onQuestionnaire, onCalibrate }: ScreenProps) {
           </button>
         </Card>
       )}
+      <PhotoKeyCard />
       <Card title="Écran allumé">
         <WakeLockTest />
       </Card>

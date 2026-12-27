@@ -9,8 +9,8 @@ const FILTERS = [
   ['collation', 'Collations'],
 ] as const
 
-export function RecipeList({ excluded, onOpen }: { excluded: string[]; onOpen: (recipe: Recipe) => void }) {
-  const [filter, setFilter] = useState<string>('dejeuner')
+export function RecipeList({ excluded, initial = 'dejeuner', onOpen }: { excluded: string[]; initial?: string; onOpen: (recipe: Recipe) => void }) {
+  const [filter, setFilter] = useState(initial)
   const { recipes, ingredients } = MEAL_DATA
   const shown = recipes.filter((recipe) => recipe.meals.includes(filter) && isAllowed(recipe, ingredients, excluded))
   return (

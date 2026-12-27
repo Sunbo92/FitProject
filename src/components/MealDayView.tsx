@@ -5,11 +5,13 @@ import plates from '../data/plates.json'
 import { db } from '../db/db'
 import { loadMenusFrom, updateMealDay } from '../db/menu'
 import { formatDate, toIsoDate, weekday, WEEKDAYS } from '../engines/dates'
+import { mealsOf, recipeLog, SLOT_IDS, SLOTS, withMeal, type MealLog, type Slot } from '../engines/foodLog'
 import { dayStrip, examplePlates, HABIT_IDS, OTHER_MEALS, restOfDay, type OtherMeal } from '../engines/mealDay'
 import { dinnerNutrition, DINNERS_PER_WEEK, mondayOf, stillFits, totalPortions, type Target } from '../engines/menu'
 import type { Needs } from '../engines/nutrition'
 import type { Profile } from '../engines/profile'
 import { toggle } from './form'
+import { MealLogger } from './MealLogger'
 import { GoalsCard } from './GoalsCard'
 import { Replacement } from './MenuView'
 import { RecipeSheet } from './RecipeSheet'
@@ -22,7 +24,7 @@ interface Props {
   target: Target
   /** Crée les dîners de la semaine qui commence ce lundi. */
   onCreate: (monday: string) => void
-  onOpen: (view: 'menu' | 'courses' | 'recettes') => void
+  onOpen: (view: 'menu' | 'courses' | 'recettes' | 'bilan') => void
 }
 
 const BACK = 'Ma journée'
@@ -33,7 +35,7 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
   const days = dayStrip(today)
   // Le choix ne vaut que pour la journée où il est fait : le lendemain, l'écran revient à aujourd'hui.
   const [chosen, setChosen] = useState({ date: today, on: today })
-  const [sheet, setSheet] = useState<'recipe' | 'change' | null>(null)
+  const [sheet, setSheet] = useState<'recipe' | 'change' | Slot | null>(null)
   const data = useLiveQuery(async () => ({
     menus: await loadMenusFrom(db, days[0]),
     logs: await db.mealDays.where('id').between(days[0], today, true, true).toArray(),
@@ -56,10 +58,32 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
     return <Replacement menu={menu} target={target} excluded={excluded} dinner={dinner} backLabel={BACK} onClose={() => setSheet(null)} />
   }
 
+  const planned = dinner && recipe && recipeLog(recipe, MEAL_DATA.ingredients, dinner.portion)
+  const meals = mealsOf(log, planned)
+  const setMeal = (slot: Slot, meal: MealLog | null, isPlanned = false) =>
+    void updateMealDay(db, date, (day) => withMeal(day, slot, meal, isPlanned))
+  if (sheet && sheet !== 'recipe' && sheet !== 'change') {
+    return (
+      <MealLogger
+        slot={sheet}
+        current={meals[sheet]}
+        planned={sheet === 'diner' ? planned : undefined}
+        excluded={excluded}
+        backLabel={BACK}
+        onSave={(meal, isPlanned) => setMeal(sheet, meal, isPlanned)}
+        onClose={() => setSheet(null)}
+      />
+    )
+  }
+
   const isWeekend = weekday(date) >= DINNERS_PER_WEEK
   const eaten = dinner && recipe ? dinnerNutrition(recipe, dinner.portion, MEAL_DATA) : target
   const rest = restOfDay(needs, eaten)
-  const setDone = (dinnerDone: boolean) => void updateMealDay(db, date, (day) => ({ ...day, dinnerDone }))
+  const noted = Object.values(meals)
+  const sum = (key: 'calories' | 'protein') => noted.reduce((total, meal) => total + meal[key], 0)
+  // Un autre dîner que celui du menu a été noté.
+  const otherDinner = !log.dinnerDone && meals.diner
+  const closed = log.dinnerDone || !!otherDinner
   const share = dinner && Math.round((dinner.portion / totalPortions(dinner.portion, servings)) * 100)
 
   return (
@@ -95,7 +119,7 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
       </GoalsCard>
 
       {dinner && recipe && (
-        <Card title={log.dinnerDone ? `${evening} : fait ✓` : evening} icon="repas" className={log.dinnerDone ? 'rested' : 'mission'}>
+        <Card title={closed ? `${evening} : ${otherDinner ? 'autre repas noté' : 'fait'} ✓` : evening} icon="repas" className={closed ? 'rested' : 'mission'}>
           <p className="mission-name">{recipe.name}</p>
           <p className="facts">
             <span>{recipe.minutes} min</span>
@@ -105,25 +129,44 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
           <p>
             Recette pour {servings}.{servings > 1 && ` Ta part : ${share} % du plat.`}
           </p>
-          {date >= today && !log.dinnerDone && !stillFits(dinner, target, excluded, MEAL_DATA) && (
+          {date >= today && !closed && !stillFits(dinner, target, excluded, MEAL_DATA) && (
             <p className="warning">Ce dîner ne colle plus à ta cible ou à tes aliments exclus. Tu peux le changer.</p>
           )}
-          {date <= today && !log.dinnerDone && (
-            <button type="button" className="primary spaced" onClick={() => setDone(true)}>C’est fait</button>
+          {date <= today && !closed && planned && (
+            <button type="button" className="primary spaced" onClick={() => setMeal('diner', planned, true)}>C’est fait</button>
           )}
-          <div className={date >= today && !log.dinnerDone ? 'split even' : undefined}>
+          <div className={date >= today && !closed ? 'split even' : undefined}>
             <button type="button" className="secondary" onClick={() => setSheet('recipe')}>Voir la recette</button>
-            {date >= today && !log.dinnerDone && (
+            {date >= today && !closed && (
               <button type="button" className="secondary" onClick={() => setSheet('change')}>Changer</button>
             )}
           </div>
-          {log.dinnerDone && <button type="button" className="link" onClick={() => setDone(false)}>Finalement non</button>}
+          {log.dinnerDone && <button type="button" className="link" onClick={() => setMeal('diner', null)}>Finalement non</button>}
         </Card>
       )}
       {!dinner && !isWeekend && date >= today && (
         <Card title={evening} icon="repas" className="mission">
           <p>Je choisis tes dîners du lundi au vendredi, pour {servings}, puis la liste de courses.</p>
           <button type="button" className="primary" onClick={() => onCreate(mondayOf(date))}>Créer mon menu</button>
+        </Card>
+      )}
+
+      {date <= today && (
+        <Card title="Ce que j’ai mangé" icon="carte">
+          {noted.length > 0 ? (
+            <p>Noté ce jour : environ {sum('calories')} kcal et {sum('protein')} g de protéines.</p>
+          ) : (
+            <p>Touche un repas pour le noter : une photo, une recette ou une estimation rapide.</p>
+          )}
+          {SLOT_IDS.map((slot) => {
+            const meal = meals[slot]
+            return (
+              <button key={slot} type="button" className={meal ? 'row logged' : 'row'} onClick={() => setSheet(slot)}>
+                {SLOTS[slot]}{meal && ' ✓'}
+                <small>{meal ? `${meal.label} · ${meal.calories} kcal · ${meal.protein} g prot.` : slot === 'collation' ? 'Facultatif' : 'À noter'}</small>
+              </button>
+            )
+          })}
         </Card>
       )}
 
@@ -146,6 +189,7 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
         <button type="button" className="secondary" onClick={() => onOpen('menu')}>Ma semaine</button>
         <button type="button" className="secondary" onClick={() => onOpen('courses')}>Mes courses</button>
       </div>
+      <button type="button" className="secondary" onClick={() => onOpen('bilan')}>Mon bilan de la semaine</button>
       <button type="button" className="link" onClick={() => onOpen('recettes')}>Toutes les recettes</button>
     </Screen>
   )

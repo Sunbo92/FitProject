@@ -3,6 +3,7 @@ import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { Choices } from '../components/form'
 import { MealDayView } from '../components/MealDayView'
 import { MenuView } from '../components/MenuView'
+import { NutritionWeekView } from '../components/NutritionWeek'
 import { RecipeList } from '../components/RecipeList'
 import { RecipeSheet } from '../components/RecipeSheet'
 import { Card, Screen } from '../components/Screen'
@@ -16,7 +17,7 @@ import { dinnerDates, dinnerTarget, mondayOf } from '../engines/menu'
 import type { Recipe } from '../engines/nutrition'
 import type { ScreenProps } from './types'
 
-type View = 'jour' | 'menu' | 'courses' | 'recettes'
+type View = 'jour' | 'menu' | 'courses' | 'recettes' | 'bilan'
 
 export function Meals({ onQuestionnaire }: ScreenProps) {
   const today = toIsoDate(new Date())
@@ -80,6 +81,7 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
     />
   )
 
+  if (view === 'bilan') return page('Mon bilan', needs && <NutritionWeekView needs={needs} today={today} />)
   if (view === 'recettes') return page('Recettes', <RecipeList excluded={food.excluded} onOpen={setOpen} />)
   if (!target || !menu) {
     return page(title, target && (

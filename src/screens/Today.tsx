@@ -6,6 +6,7 @@ import { DurationChoice } from '../components/DurationChoice'
 import { Mascot } from '../components/Crew'
 import { PlayerBar } from '../components/game'
 import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
+import { NutritionDueCard } from '../components/NutritionWeek'
 import { PostponeNotice, usePostpone } from '../components/postpone'
 import { RecipeSheet } from '../components/RecipeSheet'
 import { Card } from '../components/Screen'
@@ -13,6 +14,7 @@ import { SessionDetail } from '../components/SessionDetail'
 import { StepsCard } from '../components/StepsCard'
 import { TonightCard } from '../components/TonightCard'
 import { programProgress, Voyage } from '../components/Voyage'
+import { useNeeds } from '../components/useNeeds'
 import { usePlan } from '../components/usePlan'
 import { useLoads, type LoadsData } from '../components/useLoads'
 import { EXERCISE_BY_ID } from '../data/exercises'
@@ -115,6 +117,7 @@ function NextSession({ plan, second, onOpen, onStart }: {
 export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameState }: ScreenProps) {
   const plan = usePlan()
   const loadsData = useLoads()
+  const needs = useNeeds(plan?.profile ?? null)
   const today = toIsoDate(new Date())
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
   const [dinner, setDinner] = useState<Dinner | null>(null)
@@ -179,6 +182,7 @@ export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameSta
       {plan && loadsData && !active && <NextSession plan={plan} second={calibrating} onOpen={setOpened} onStart={onStart} />}
       {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
       <TonightCard onOpen={setDinner} />
+      <NutritionDueCard needs={needs} today={today} />
       {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}
       {gameState && plan && <QuestBoard state={gameState} />}
       {plan && <StepsCard today={today} />}

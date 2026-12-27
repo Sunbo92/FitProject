@@ -14,8 +14,10 @@ describe('journée de repas', () => {
     expect(restOfDay({ calories: 600, protein: 40 }, { calories: 700, protein: 60 }).dejeuner).toEqual({ calories: 0, protein: 0 })
   })
 
-  it('un point par habitude et par dîner fait', () => {
+  it('un point par habitude et par repas noté, sans compter deux fois le dîner', () => {
     expect(mealPoints([{ habits: ['eau', 'legumes'], dinnerDone: true }, { habits: [], dinnerDone: false }])).toBe(3)
+    const log = { source: 'assiette' as const, label: '', calories: 500, protein: 30, vegetables: true }
+    expect(mealPoints([{ habits: [], dinnerDone: true, meals: { diner: log, dejeuner: log } }])).toBe(2)
   })
 })
 
