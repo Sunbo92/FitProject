@@ -17,15 +17,16 @@ const DEFAULT_GOAL = 2
 const WAIST_DAYS = 28
 
 export async function loadGame(db: AppDatabase, today: string): Promise<GameData & { celebrated: string[] }> {
-  const [sessions, quests, measures, menus, profile, celebrated] = await Promise.all([
+  const [sessions, quests, measures, menus, mealDays, profile, celebrated] = await Promise.all([
     finishedSessions(db),
     db.quests.toArray(),
     db.measures.toArray(),
     db.weeklyMenus.toArray(),
+    db.mealDays.toArray(),
     db.profile.toCollection().first(),
     db.achievements.toCollection().primaryKeys(),
   ])
-  return { sessions, quests, measures, menus, today, weeklyGoal: profile?.trainingDays.length ?? DEFAULT_GOAL, library: EXERCISE_BY_ID, celebrated }
+  return { sessions, quests, measures, menus, mealDays, today, weeklyGoal: profile?.trainingDays.length ?? DEFAULT_GOAL, library: EXERCISE_BY_ID, celebrated }
 }
 
 type MenuState = 'none' | 'shopping' | 'ready'

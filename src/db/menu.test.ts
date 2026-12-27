@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppDatabase } from './db'
-import { createMenu, loadMenus, regenerateMenu, replaceDinner, setBought, setInStock } from './menu'
+import { createMenu, loadMenus, regenerateMenu, replaceDinner, setBought, setInStock, updateMealDay } from './menu'
 
 const MONDAY = '2001-01-01'
 const settings = { target: { calories: 700, protein: 50 }, excluded: [], seed: 1 }
@@ -48,6 +48,18 @@ describe('menus enregistrés', () => {
     expect(menu.dinners[2]).toEqual({ date: '2001-01-03', recipeId: 'fajitas-poulet', portion: 1.25 })
     expect(menu.bought).toEqual({})
     expect(await db.pantry.toArray()).toEqual([{ id: 'curry' }])
+  })
+})
+
+describe('journée de repas enregistrée', () => {
+  it('garde les habitudes et le dîner cochés le même jour', async () => {
+    const db = new AppDatabase('test-journee')
+    await Promise.all([
+      updateMealDay(db, MONDAY, (day) => ({ ...day, habits: [...day.habits, 'eau'] })),
+      updateMealDay(db, MONDAY, (day) => ({ ...day, dinnerDone: true })),
+    ])
+    expect(await db.mealDays.toArray()).toEqual([{ id: MONDAY, habits: ['eau'], dinnerDone: true }])
+    await db.delete()
   })
 })
 
