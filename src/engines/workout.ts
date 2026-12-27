@@ -46,6 +46,8 @@ export interface Workout {
   /** Absent tant que la séance est en cours. */
   endedAt?: number
   warmupDone?: boolean
+  /** Nombre de retours en arrière : l'écran se recharge avec les valeurs rétablies. */
+  undos?: number
   exercises: ExerciseLog[]
   cardio?: { exerciseId: string; minutes: number; done?: boolean }
   /** Repos en cours : heure de fin, pour rester juste après une mise en veille. */
@@ -126,6 +128,16 @@ export function undoSet(workout: Workout, index: number): Workout {
     ),
   }
   delete next.rest
+  return next
+}
+
+const setCount = (workout: Workout) => workout.exercises.reduce((total, e) => total + e.done.length, 0)
+
+/** Revient à l'état d'avant le dernier geste. Le repos en cours reste si aucune série n'est retirée. */
+export function stepBack(current: Workout, before: Workout): Workout {
+  const next: Workout = { ...before, undos: (current.undos ?? 0) + 1 }
+  delete next.rest
+  if (current.rest && setCount(current) === setCount(before)) next.rest = current.rest
   return next
 }
 
