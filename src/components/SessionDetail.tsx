@@ -7,7 +7,7 @@ import { formatDuration } from '../engines/clock'
 import { toIsoDate } from '../engines/dates'
 import { CONSTRAINTS } from '../engines/exercises'
 import { formatKg, prescribe } from '../engines/progression'
-import { describeSets, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
+import { describeSets, isBossSession, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
 import { deloadSets, isAssisted } from '../engines/workout'
 import { ExerciseSheet } from './ExerciseSheet'
 import { Card, Screen } from './Screen'
@@ -25,8 +25,10 @@ export function SessionDetail({ template, onBack, onStart }: {
   const plan = usePlan()
   const sessions = useLiveQuery(() => finishedSessions(db))
   // La séance démarrée sera la prochaine prévue avec ce contenu.
-  const planned = plan && [...plan.missed, ...plan.upcoming].find((session) => session.templateKey === template.key)
-  const deload = !!planned && isDeloadWeek(planned.week)
+  const pending = plan ? [...plan.missed, ...plan.upcoming] : []
+  const planned = pending.find((session) => session.templateKey === template.key)
+  const boss = !!planned && isBossSession(planned, pending)
+  const deload = !!planned && isDeloadWeek(planned.week) && !boss
   const goalOf = (item: ProgramExercise): string | null => {
     if (!sessions) return null
     const target = prescribe(EXERCISE_BY_ID.get(item.exerciseId)!, item, { sessions, date: toIsoDate(new Date()), deload })
@@ -45,6 +47,7 @@ export function SessionDetail({ template, onBack, onStart }: {
   return (
     <Screen title={template.name}>
       <p>Environ {template.estimatedMinutes} minutes, échauffement compris. Touche un exercice pour voir sa fiche.</p>
+      {boss && <p className="target">Boss de fin de bloc : charges normales, et un record à battre pour gagner. Le geste reste propre.</p>}
       {deload && <p className="target">Semaine allégée : une série de moins et des charges plus légères, pour récupérer.</p>}
       <Card title="Échauffement">
         <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>

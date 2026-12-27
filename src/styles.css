@@ -216,3 +216,25 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
 .measure p { margin: 8px 0; }
 .measure .link { margin: 0; flex: none; }
 .link.warning { color: var(--gold); }
+/* Jeu : XP, quêtes, succès */
+.player-info { flex: 1; }
+.xp-track > div { transition: width 0.8s ease-out; }
+.section { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 22px 0 10px; }
+.streak { color: var(--gold); font-size: 0.85rem; font-weight: 600; }
+.gauge { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-bottom: 14px; }
+.gauge b { color: var(--accent); font-size: 0.85rem; }
+.gauge .xp-track, .gauge small { grid-column: 1 / -1; }
+.gauge small { color: var(--muted); font-size: 0.75rem; }
+.card ul.xp-lines { list-style: none; padding: 0; margin-bottom: 14px; }
+.xp-lines li { display: flex; justify-content: space-between; gap: 12px; }
+.xp-gain { color: var(--gold); font-weight: 700; text-align: center; margin: 0 0 8px; animation: pop 0.5s ease-out; }
+.level-up { display: flex; align-items: center; gap: 14px; border-color: var(--xp); animation: pop 0.6s ease-out; }
+.level-up h2 { margin-bottom: 2px; }
+.level-up .level { box-shadow: 0 0 24px var(--xp); }
+.celebrate { margin-bottom: 14px; }
+.after-list { margin-top: 12px; }
+.boss { border-color: var(--gold); }
+.boss.beaten { box-shadow: 0 0 24px rgb(255 200 87 / 0.35); animation: pop 0.6s ease-out; }
+.boss h2 { color: var(--gold); }
+@keyframes pop { 0% { transform: scale(0.8); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .xp-gain, .level-up, .boss.beaten { animation: none; } .xp-track > div { transition: none; } }

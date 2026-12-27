@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { beep, unlockSound } from '../components/beep'
+import { exerciseName } from '../components/Motivation'
+import { celebratedIds, Rewards, sessionRewards } from '../components/Rewards'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { RestTimer } from '../components/RestTimer'
 import { Card, Screen } from '../components/Screen'
@@ -9,12 +11,14 @@ import { useNow } from '../components/useNow'
 import { useWakeLock } from '../components/useWakeLock'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db, type Session } from '../db/db'
+import { markCelebrated } from '../db/game'
 import { loadPlan, PROFILE_ID } from '../db/program'
 import { discardSession, finishedSessions, finishSession, updateSession } from '../db/workout'
 import { elapsedSeconds, formatDuration } from '../engines/clock'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { EQUIPMENT, type Exercise } from '../engines/exercises'
 import { describeSets, WARMUP_MINUTES } from '../engines/program'
+import { XP, type GameData } from '../engines/game'
 import { formatKg, nextIncreases, prescribe, rateLastSet, suggestSet, type Target } from '../engines/progression'
 import {
   exerciseHistory,
@@ -148,6 +152,9 @@ function CurrentExercise({ session, index, history, target, change, onNext, onSh
           )
         })}
       </ol>
+      {entry.done.length > 0 && (
+        <p key={entry.done.length} className="xp-gain">+{XP.set} XP</p>
+      )}
       {latest && (
         <p className="victory" role="status">
           {latest === 'record' ? 'Nouveau record personnel !' : 'Mieux que la dernière fois !'}
@@ -323,9 +330,10 @@ function NextIncreases({ session, previous }: { session: Session; previous: Sess
   )
 }
 
-function Finish({ session, previous, onBack, onClose }: {
+function Finish({ session, previous, gameData, onBack, onClose }: {
   session: Session
   previous: Session[]
+  gameData?: GameData
   onBack: () => void
   onClose: () => void
 }) {
@@ -333,6 +341,7 @@ function Finish({ session, previous, onBack, onClose }: {
   const [calories, setCalories] = useState<number>()
   const [now] = useState(() => Date.now())
   const summary = summarize(session, previous, now)
+  const rewards = useMemo(() => gameData && sessionRewards(gameData, session, now), [gameData, session, now])
   const next = useLiveQuery(async () => {
     const plan = await loadPlan(db, toIsoDate(new Date()))
     const planned = plan?.upcoming.find((s) => s.id !== session.plannedSessionId)
@@ -348,6 +357,7 @@ function Finish({ session, previous, onBack, onClose }: {
           {session.cardio?.done && ` · ${session.cardio.minutes} min de cardio`}
         </p>
       </Card>
+      {rewards && <Rewards rewards={rewards} nameOf={exerciseName} />}
       {summary.records.length > 0 && (
         <Card title="★ Tes records">
           <ul>
@@ -382,7 +392,9 @@ function Finish({ session, previous, onBack, onClose }: {
               void finishSession(db, session.id, now, {
                 ...(feeling && { feeling }),
                 ...(calories !== undefined && { calories }),
-              }).then(onClose)
+              })
+                .then(() => rewards && markCelebrated(db, celebratedIds(rewards), session.date))
+                .then(onClose)
             }
           >
             Enregistrer
@@ -395,9 +407,10 @@ function Finish({ session, previous, onBack, onClose }: {
 
 type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish'
 
-function Running({ session, previous, bodyWeightKg, onClose }: {
+function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
   session: Session
   previous: Session[]
+  gameData?: GameData
   bodyWeightKg?: number
   onClose: () => void
 }) {
@@ -468,7 +481,7 @@ function Running({ session, previous, bodyWeightKg, onClose }: {
       />
     )
   }
-  if (view === 'finish') return <Finish session={session} previous={previous} onBack={() => setView('list')} onClose={onClose} />
+  if (view === 'finish') return <Finish session={session} previous={previous} gameData={gameData} onBack={() => setView('list')} onClose={onClose} />
 
   const header = (
     <header className="workout-head">
@@ -541,6 +554,7 @@ function Running({ session, previous, bodyWeightKg, onClose }: {
       {!session.warmupDone ? (
         <>
           <h1>Échauffement</h1>
+          {session.boss && <p className="target">Boss de fin de bloc : bats au moins un record, avec un geste propre, et il est vaincu.</p>}
           <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>
           <p>Le signal de fin de repos suit le mode silencieux de ton iPhone : active la sonnerie pour l’entendre.</p>
           <Stopwatch label="Lancer le chrono" />
@@ -585,7 +599,7 @@ function Running({ session, previous, bodyWeightKg, onClose }: {
   )
 }
 
-export function Workout({ onClose }: { onClose: () => void }) {
+export function Workout({ gameData, onClose }: { gameData?: GameData; onClose: () => void }) {
   const data = useLiveQuery(async () => {
     const last = await db.sessions.orderBy('id').last()
     return {
@@ -595,5 +609,5 @@ export function Workout({ onClose }: { onClose: () => void }) {
     }
   })
   if (!data?.session) return null
-  return <Running session={data.session} previous={data.previous} bodyWeightKg={data.profile?.weightKg} onClose={onClose} />
+  return <Running session={data.session} previous={data.previous} gameData={gameData} bodyWeightKg={data.profile?.weightKg} onClose={onClose} />
 }

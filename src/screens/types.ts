@@ -1,3 +1,4 @@
+import type { GameState } from '../components/useGame'
 import type { SessionTemplate } from '../engines/program'
 
 export interface ScreenProps {
@@ -6,4 +7,6 @@ export interface ScreenProps {
   /** Démarre une séance (ou rouvre celle en cours). */
   onStart: (template: SessionTemplate, express: boolean) => void
   onResume: () => void
+  /** Niveau, quêtes et succès ; `undefined` pendant la lecture. */
+  gameState: GameState | undefined
 }

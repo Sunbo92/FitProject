@@ -1,4 +1,5 @@
 // Briques visuelles du jeu. Affichage seul : les règles (XP, niveaux, quêtes) sont dans src/engines.
+import type { Gauge, Level } from '../engines/game'
 
 export function LevelBadge({ level }: { level: number }) {
   return (
@@ -44,6 +45,55 @@ export function AchievementCard({ title, description, unlocked }: { title: strin
       <div>
         <h2>{title}</h2>
         <p>{description}</p>
+      </div>
+    </section>
+  )
+}
+
+/** Niveau, rang et barre d'XP du personnage. */
+export function PlayerBar({ level }: { level: Level }) {
+  return (
+    <div className="player">
+      <LevelBadge level={level.level} />
+      <div className="player-info">
+        <strong>{level.rank}</strong>
+        <XpBar value={level.current} max={level.needed} />
+      </div>
+    </div>
+  )
+}
+
+export function GaugeRow({ label, gauge, unit }: { label: string; gauge: Gauge; unit?: string }) {
+  return (
+    <div className="gauge">
+      <span>{label}</span>
+      <b>niv. {gauge.level}</b>
+      <div
+        className="xp-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={gauge.max}
+        aria-valuenow={gauge.value}
+      >
+        <div style={{ width: `${(gauge.value / gauge.max) * 100}%` }} />
+      </div>
+      {unit && (
+        <small>
+          {gauge.value} / {gauge.max} {unit}
+        </small>
+      )}
+    </div>
+  )
+}
+
+export function LevelUp({ level }: { level: Pick<Level, 'level' | 'rank'> }) {
+  return (
+    <section className="card level-up" role="status">
+      <LevelBadge level={level.level} />
+      <div>
+        <h2>Niveau {level.level} atteint !</h2>
+        <p>Rang : {level.rank}</p>
       </div>
     </section>
   )

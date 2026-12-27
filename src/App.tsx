@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TabBar, type TabId } from './components/TabBar'
 import { UpdateBanner } from './components/UpdateBanner'
+import { useGame } from './components/useGame'
 import { usePlan } from './components/usePlan'
 import { db } from './db/db'
 import { activeSession, startSession } from './db/workout'
@@ -31,6 +32,7 @@ export function App() {
   const [questionnaire, setQuestionnaire] = useState(false)
   const [workout, setWorkout] = useState(false)
   const plan = usePlan()
+  const gameState = useGame()
   const Screen = SCREENS[tab]
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function App() {
     return (
       <main className="fullscreen">
         <Workout
+          gameData={gameState?.data}
           onClose={() => {
             setWorkout(false)
             setTab('today')
@@ -80,6 +83,7 @@ export function App() {
           onQuestionnaire={() => setQuestionnaire(true)}
           onStart={(template, express) => void start(template, express)}
           onResume={() => setWorkout(true)}
+          gameState={gameState}
         />
       </main>
       <TabBar current={tab} onSelect={setTab} />

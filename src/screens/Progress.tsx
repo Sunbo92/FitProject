@@ -3,16 +3,18 @@ import { useState } from 'react'
 import { BodyProgress } from '../components/BodyProgress'
 import { ExerciseProgress } from '../components/ExerciseProgress'
 import { Choices } from '../components/form'
+import { HeroView } from '../components/HeroView'
 import { Screen } from '../components/Screen'
 import { SessionHistory } from '../components/SessionHistory'
 import { usePlan } from '../components/usePlan'
 import { db } from '../db/db'
 import { finishedSessions } from '../db/workout'
 import { toIsoDate } from '../engines/dates'
+import type { ScreenProps } from './types'
 
-const VIEWS = [['sessions', 'Séances'], ['exercises', 'Exercices'], ['body', 'Corps']] as const
+const VIEWS = [['sessions', 'Séances'], ['exercises', 'Exercices'], ['body', 'Corps'], ['hero', 'Héros']] as const
 
-export function Progress() {
+export function Progress({ gameState }: ScreenProps) {
   const [view, setView] = useState<(typeof VIEWS)[number][0]>('sessions')
   const plan = usePlan()
   const sessions = useLiveQuery(() => finishedSessions(db))
@@ -24,6 +26,7 @@ export function Progress() {
       {sessions && view === 'sessions' && <SessionHistory sessions={sessions} today={today} goal={plan?.profile.trainingDays.length} />}
       {sessions && view === 'exercises' && <ExerciseProgress sessions={sessions} />}
       {measures && view === 'body' && <BodyProgress measures={measures} today={today} />}
+      {gameState && view === 'hero' && <HeroView game={gameState.game} />}
     </Screen>
   )
 }

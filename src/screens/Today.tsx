@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { LevelBadge, XpBar } from '../components/game'
+import { PlayerBar } from '../components/game'
+import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
 import { PostponeNotice, usePostpone } from '../components/postpone'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
@@ -9,7 +10,7 @@ import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
 import { activeSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
-import { isDeloadWeek, type SessionTemplate } from '../engines/program'
+import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 function NextSession({ plan, onOpen, onStart }: {
@@ -29,13 +30,14 @@ function NextSession({ plan, onOpen, onStart }: {
     )
   }
   const template = plan.program.templates.find((item) => item.key === current.templateKey)!
+  const boss = isBossSession(current, [...plan.missed, ...plan.upcoming])
   const isToday = current.date === toIsoDate(new Date())
   return (
     <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'}>
       <p className="sentence">
         {!isToday && `${formatDate(current.date)} : `}
         {template.name}, {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes.
-        {isDeloadWeek(current.week) && ' Semaine allégée : tu récupères.'}
+        {boss ? ' Boss de fin de bloc : tente de battre un record.' : isDeloadWeek(current.week) && ' Semaine allégée : tu récupères.'}
         {missed && ' Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.'}
       </p>
       <button type="button" className="primary spaced" onClick={() => onStart(template, false)}>
@@ -64,7 +66,7 @@ function NextSession({ plan, onOpen, onStart }: {
   )
 }
 
-export function Today({ onQuestionnaire, onStart, onResume }: ScreenProps) {
+export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenProps) {
   const plan = usePlan()
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
   const active = useLiveQuery(() => activeSession(db))
@@ -74,11 +76,9 @@ export function Today({ onQuestionnaire, onStart, onResume }: ScreenProps) {
   if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   return (
     <Screen title="Aujourd'hui">
-      {/* Emplacement niveau et XP : valeurs de départ, calculées plus tard depuis le journal d'XP. */}
-      <div className="player">
-        <LevelBadge level={1} />
-        <XpBar value={0} max={100} />
-      </div>
+      {gameState && <PlayerBar level={gameState.game} />}
+      {gameState && <Celebration state={gameState} />}
+      {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
       {plan === null && (
         <Card title="Crée ton programme">
           <p>Six étapes, deux minutes. Ensuite, tu n’auras plus qu’à suivre le plan.</p>
@@ -101,6 +101,8 @@ export function Today({ onQuestionnaire, onStart, onResume }: ScreenProps) {
         </Card>
       )}
       {plan && !active && <NextSession plan={plan} onOpen={setOpened} onStart={onStart} />}
+      {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}
+      {gameState && plan && <QuestBoard state={gameState} />}
       {plan && (plan.profile.why || plan.profile.target) && (
         <Card title="Ton pourquoi">
           {plan.profile.why && <p>{plan.profile.why}</p>}

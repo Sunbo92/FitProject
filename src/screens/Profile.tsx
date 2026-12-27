@@ -1,9 +1,12 @@
+import { Choices } from '../components/form'
 import { Card, Screen } from '../components/Screen'
 import { StorageStatus } from '../components/StorageStatus'
 import { usePlan } from '../components/usePlan'
 import { WakeLockTest } from '../components/WakeLockTest'
+import { db } from '../db/db'
+import { PROFILE_ID } from '../db/program'
 import { WEEKDAYS } from '../engines/dates'
-import { GOALS } from '../engines/profile'
+import { GOALS, TONES, type Tone } from '../engines/profile'
 import type { ScreenProps } from './types'
 
 export function Profile({ onQuestionnaire }: ScreenProps) {
@@ -23,6 +26,16 @@ export function Profile({ onQuestionnaire }: ScreenProps) {
           {plan ? 'Modifier mes réponses' : 'Remplir le questionnaire'}
         </button>
       </Card>
+      {plan && (
+        <Card title="Ton du coach">
+          <Choices
+            label="Ton du coach"
+            options={Object.entries(TONES) as [Tone, string][]}
+            selected={[plan.profile.tone ?? 'bienveillant']}
+            onToggle={(tone) => void db.profile.update(PROFILE_ID, { tone })}
+          />
+        </Card>
+      )}
       <Card title="Écran allumé">
         <WakeLockTest />
       </Card>
