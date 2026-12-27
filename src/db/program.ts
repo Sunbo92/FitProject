@@ -29,7 +29,8 @@ export async function loadPlan(db: AppDatabase, today: string): Promise<CurrentP
 export async function saveProfile(db: AppDatabase, profile: Profile, today: string, startDate?: string): Promise<void> {
   await db.transaction('rw', [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions], async () => {
     const previous = await db.profile.get(PROFILE_ID)
-    await db.profile.put({ ...profile, id: PROFILE_ID })
+    // Le questionnaire ne connaît pas les réglages du profil : ils sont gardés.
+    await db.profile.put({ ...(previous?.tone && { tone: previous.tone }), ...profile, id: PROFILE_ID })
     if (previous?.weightKg !== profile.weightKg) {
       const measure = await db.measures.where('date').equals(today).first()
       if (measure) await db.measures.update(measure.id, { weightKg: profile.weightKg })

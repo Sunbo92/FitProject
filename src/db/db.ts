@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
+import type { QuestInfo } from '../engines/quests'
 import type { Program as GeneratedProgram } from '../engines/program'
 import type { BodyMeasures } from '../engines/tracking'
 import type { Workout } from '../engines/workout'
@@ -30,9 +31,11 @@ export interface WeeklyMenu extends Menu {
 /** Ingrédient déclaré en stock, retiré des listes de courses jusqu'à nouvel ordre. */
 export interface PantryItem { id: string }
 
-// Jeu : le niveau n'est pas stocké, il se calcule depuis le journal d'XP.
+// Jeu : XP et niveau ne sont pas stockés, ils se calculent depuis les séances, mesures et quêtes (`engines/game`).
+// `xpLog` reste vide : prévu au départ, il ferait doublon.
 export interface XpEntry { id: number; date: string; source: 'session' | 'quest'; refId: number; amount: number }
-export interface Quest { id: number; type: string; target: number; period: string; status: 'active' | 'done' | 'expired' }
+export interface Quest extends QuestInfo { id: number }
+/** Succès et niveaux déjà fêtés à l'écran, pour ne les annoncer qu'une fois. */
 export interface Achievement { id: string; date: string }
 
 export class AppDatabase extends Dexie {

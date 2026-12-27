@@ -10,6 +10,9 @@ export const GYM_EQUIPMENT = ['machine', 'poulie', 'halteres', 'barre', 'cardio'
 /** Sans l'un d'eux, aucun exercice de tirage pour le dos n'est possible. */
 const PULL_EQUIPMENT: Equipment[] = ['machine', 'poulie', 'halteres']
 
+export const TONES = { bienveillant: 'Bienveillant', exigeant: 'Exigeant' } as const
+
+export type Tone = keyof typeof TONES
 export type Goal = keyof typeof GOALS
 export type Sex = keyof typeof SEXES
 export type SessionMinutes = (typeof SESSION_MINUTES)[number]
@@ -36,6 +39,8 @@ export interface Profile extends TrainingSettings {
   /** Objectif chiffré à 12 semaines. */
   target: string
   food: { servings: number; excluded: string[] }
+  /** Ton du coach, bienveillant par défaut. */
+  tone?: Tone
 }
 
 export type BodyFields = Pick<Profile, 'birthYear' | 'heightCm' | 'weightKg'>

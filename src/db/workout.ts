@@ -1,4 +1,4 @@
-import { isDeloadWeek, type SessionTemplate } from '../engines/program'
+import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import { startWorkout, type Workout } from '../engines/workout'
 import type { AppDatabase, Session } from './db'
 
@@ -24,11 +24,11 @@ export async function startSession(
     const active = await activeSession(db)
     if (active) return active.id
     // La séance prévue la plus proche avec ce contenu sera cochée à la fin.
-    const planned = (await db.plannedSessions.where('date').aboveOrEqual(today).sortBy('date')).find(
-      (s) => s.status === 'planned' && s.templateKey === template.key,
-    )
-    const workout = startWorkout(template, today, now, express, planned !== undefined && isDeloadWeek(planned.week))
-    return db.sessions.add({ ...workout, ...(planned && { plannedSessionId: planned.id }) })
+    const upcoming = (await db.plannedSessions.where('date').aboveOrEqual(today).sortBy('date')).filter((s) => s.status === 'planned')
+    const planned = upcoming.find((s) => s.templateKey === template.key)
+    const boss = !express && planned !== undefined && isBossSession(planned, upcoming)
+    const workout = startWorkout(template, today, now, express, planned !== undefined && isDeloadWeek(planned.week) && !boss)
+    return db.sessions.add({ ...workout, ...(boss && { boss }), ...(planned && { plannedSessionId: planned.id }) })
   })
 }
 

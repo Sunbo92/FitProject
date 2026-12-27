@@ -38,6 +38,8 @@ export interface Workout {
   express: boolean
   /** Séance d'une semaine allégée : ne compte pas dans la progression des charges. */
   deload?: boolean
+  /** Séance test de fin de bloc : on tente de battre ses records. */
+  boss?: boolean
   startedAt: number
   /** Absent tant que la séance est en cours. */
   endedAt?: number

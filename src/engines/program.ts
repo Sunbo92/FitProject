@@ -289,6 +289,14 @@ export function isGuidedPhase(sessionsDone: number): boolean {
 
 export const isDeloadWeek = (week: number) => week % BLOCK_WEEKS === 0
 
+/** Boss de fin de bloc : la dernière séance prévue de la semaine allégée, faite à charge normale. */
+export function isBossSession(
+  session: { week: number; date: string },
+  upcoming: { week: number; date: string }[],
+): boolean {
+  return isDeloadWeek(session.week) && !upcoming.some((other) => other.week === session.week && other.date > session.date)
+}
+
 /** Une séance par jour choisi à partir de la date de début, séances types en alternance. */
 export function generateCalendar(program: Program, trainingDays: number[]): CalendarEntry[] {
   const entries: CalendarEntry[] = []

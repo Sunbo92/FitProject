@@ -1,0 +1,84 @@
+import type { SessionTemplate } from './program'
+
+// Quêtes de la semaine : une principale (les séances prévues) et deux secondaires selon la situation.
+
+export type QuestType = 'semaine' | 'mieux' | 'cardio' | 'mensurations' | 'courses' | 'menu' | 'bilan'
+
+export interface QuestInfo {
+  type: QuestType
+  /** Figé à la création : un changement de rythme ne modifie pas les semaines passées. */
+  target: number
+  /** Lundi de la semaine. */
+  period: string
+  /**
+   * « done » n'est écrit que pour ce qui ne se retrouve pas dans les séances (courses, menu, bilan).
+   * Le reste se recalcule.
+   */
+  status: 'active' | 'done'
+  /** Exercice visé par la quête « mieux ». */
+  exerciseId?: string
+  /** Programme d'où vient l'objectif de la quête principale. */
+  programId?: number
+}
+
+export const QUEST_XP: Record<QuestType, number> = {
+  semaine: 150,
+  mieux: 40,
+  cardio: 40,
+  mensurations: 40,
+  courses: 40,
+  menu: 40,
+  bilan: 20,
+}
+
+export function questTitle(quest: Pick<QuestInfo, 'type' | 'target' | 'exerciseId'>, nameOf: (exerciseId: string) => string): string {
+  switch (quest.type) {
+    case 'semaine':
+      return quest.target > 1 ? `Faire tes ${quest.target} séances de la semaine` : 'Faire ta séance de la semaine'
+    case 'mieux':
+      return `Faire mieux que la dernière fois : ${nameOf(quest.exerciseId!)}`
+    case 'cardio':
+      return `Faire ${quest.target} minutes de cardio`
+    case 'mensurations':
+      return 'Noter ton tour de taille'
+    case 'courses':
+      return 'Terminer la liste de courses'
+    case 'menu':
+      return 'Préparer un menu de la semaine'
+    case 'bilan':
+      return 'Lire le bilan de la semaine'
+  }
+}
+
+export interface QuestSituation {
+  period: string
+  /** Séances prévues cette semaine qui restent à faire, dans l'ordre. */
+  remaining: SessionTemplate[]
+  deload: boolean
+  /** Exercices déjà pratiqués. */
+  trained: ReadonlySet<string>
+  menu: 'none' | 'shopping' | 'ready'
+  /** Tour de taille non noté depuis 4 semaines. */
+  waistDue: boolean
+}
+
+const WEEK_MS = 7 * 86_400_000
+
+/** Deux quêtes secondaires, toujours les mêmes pour une situation et une semaine données. */
+export function secondaryQuests({ period, remaining, deload, trained, menu, waistDue }: QuestSituation): QuestInfo[] {
+  const week = Math.floor(Date.parse(period) / WEEK_MS)
+  const base = { target: 1, period, status: 'active' } as const
+  const known = [...new Set(remaining.flatMap((t) => t.exercises.map((e) => e.exerciseId)))].filter((id) => trained.has(id))
+  const cardio = remaining.reduce((total, t) => total + (t.cardio?.minutes ?? 0), 0)
+
+  // En semaine allégée, on ne demande pas de faire mieux.
+  const first: QuestInfo[] = known.length > 0 && !deload ? [{ ...base, type: 'mieux', exerciseId: known[week % known.length] }] : []
+  const others: QuestInfo[] = [
+    ...(menu === 'none' ? [{ ...base, type: 'menu' as const }] : []),
+    ...(menu === 'shopping' ? [{ ...base, type: 'courses' as const }] : []),
+    ...(waistDue ? [{ ...base, type: 'mensurations' as const }] : []),
+    ...(cardio > 0 ? [{ ...base, type: 'cardio' as const, target: cardio }] : []),
+  ]
+  const turn = others.length > 0 ? week % others.length : 0
+  return [...first, ...others.slice(turn), ...others.slice(0, turn)].slice(0, 2)
+}
