@@ -50,7 +50,6 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
     game,
     goal: plan.profile.goal,
     tone: plan.profile.tone,
-    why: plan.profile.why,
     measures: data.measures,
     library: data.library,
     ...(template && {

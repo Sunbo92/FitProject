@@ -67,7 +67,7 @@ export function PlayerBar({ level }: { level: Level }) {
   )
 }
 
-export function GaugeRow({ label, gauge, unit }: { label: string; gauge: Gauge; unit?: string }) {
+export function GaugeRow({ label, gauge, unit, source }: { label: string; gauge: Gauge; unit?: string; source?: string }) {
   return (
     <div className="gauge">
       <span>{label}</span>
@@ -85,6 +85,7 @@ export function GaugeRow({ label, gauge, unit }: { label: string; gauge: Gauge; 
       {unit && (
         <small>
           {gauge.value} / {gauge.max} {unit}
+          {source && ` : ${source}`}
         </small>
       )}
     </div>

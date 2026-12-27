@@ -18,7 +18,7 @@ import { activeSession, finishedSessions, finishSession, startSession, updateSes
 const MONDAY = '2001-01-01'
 const profile: Profile = {
   id: 1, sex: 'femme', birthYear: 1970, heightCm: 170, weightKg: 70,
-  goal: 'perte', why: 'monter les escaliers', target: '', trainingDays: [0, 2, 4], sessionMinutes: 60,
+  goal: 'perte', trainingDays: [0, 2, 4], sessionMinutes: 60,
   equipment: ['machine', 'poulie', 'halteres', 'cardio'], constraints: [], food: { servings: 1, excluded: [] },
 }
 
@@ -101,11 +101,11 @@ describe('quêtes enregistrées', () => {
     expect(computeGame(await loadGame(db, MONDAY)).xp).toBe(20)
   })
 
-  it('le ton du coach survit à une modification du questionnaire', async () => {
+  it('le ton du coach et les anciennes réponses survivent à une modification du questionnaire', async () => {
     await saveProfile(db, profile, MONDAY)
-    await db.profile.update(1, { tone: 'exigeant' })
+    await db.profile.update(1, { tone: 'exigeant', why: 'ancienne réponse' })
     await saveProfile(db, profile, MONDAY)
-    expect((await db.profile.get(1))!.tone).toBe('exigeant')
+    expect(await db.profile.get(1)).toMatchObject({ tone: 'exigeant', why: 'ancienne réponse' })
   })
 })
 
@@ -128,7 +128,7 @@ describe('historique simulé de 8 semaines', () => {
       const state = await loadGame(db, today)
       const game = computeGame(state)
       messages.set(today, coachMessage({
-        today, game, goal: 'perte', why: profile.why, measures: state.measures, library: EXERCISE_BY_ID,
+        today, game, goal: 'perte', measures: state.measures, library: EXERCISE_BY_ID,
         ...(next && { next: { date: next.date, name: 'A', deload: isDeloadWeek(next.week), boss: isBossSession(next, plan.upcoming) } }),
       }).kind)
 
@@ -178,8 +178,8 @@ describe('historique simulé de 8 semaines', () => {
     // Trois semaines plus tard : message de retour avec la raison personnelle, XP intacte.
     const later = await loadGame(db, '2001-03-18')
     const back = computeGame(later)
-    const message = coachMessage({ today: '2001-03-18', game: back, goal: 'perte', why: profile.why, measures: later.measures, library: EXERCISE_BY_ID })
-    expect(message).toMatchObject({ kind: 'retour', text: expect.stringContaining(profile.why) })
+    const message = coachMessage({ today: '2001-03-18', game: back, goal: 'perte', measures: later.measures, library: EXERCISE_BY_ID })
+    expect(message).toMatchObject({ kind: 'retour' })
     expect(back.xp).toBe(game.xp)
   })
 })

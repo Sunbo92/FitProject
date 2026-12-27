@@ -20,7 +20,7 @@ export function Choices<T extends string | number>({ label, options, selected, o
   )
 }
 
-export function Field({ label, error, unit, ...input }: { label: string; error?: string; unit?: string } & InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ label, error, unit, hint, ...input }: { label: string; error?: string; unit?: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId()
   return (
     <div className="field">
@@ -28,7 +28,8 @@ export function Field({ label, error, unit, ...input }: { label: string; error?:
         {label}
         {unit && ` (${unit})`}
       </label>
-      <input id={id} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-erreur` : undefined} {...input} />
+      <input id={id} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-erreur` : hint ? `${id}-aide` : undefined} {...input} />
+      {hint && !error && <small id={`${id}-aide`} className="hint">{hint}</small>}
       {error && (
         <small id={`${id}-erreur`} className="warning">
           {error}

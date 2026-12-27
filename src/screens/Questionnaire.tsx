@@ -35,8 +35,6 @@ export function Questionnaire({ profile, onSaved, onCancel }: Props) {
   const [heightCm, setHeightCm] = useState(toText(profile?.heightCm))
   const [weightKg, setWeightKg] = useState(toText(profile?.weightKg))
   const [goal, setGoal] = useState<Goal | undefined>(profile?.goal)
-  const [why, setWhy] = useState(profile?.why ?? '')
-  const [target, setTarget] = useState(profile?.target ?? '')
   const [trainingDays, setTrainingDays] = useState(profile?.trainingDays ?? [0, 2, 4])
   const [sessionMinutes, setSessionMinutes] = useState(profile?.sessionMinutes ?? 60)
   const [startDate, setStartDate] = useState(profile ? '' : today)
@@ -73,7 +71,7 @@ export function Questionnaire({ profile, onSaved, onCancel }: Props) {
     try {
       await saveProfile(
         db,
-        { ...training, ...body, id: PROFILE_ID, sex: sex!, why: why.trim(), target: target.trim(), food: { servings, excluded } },
+        { ...training, ...body, id: PROFILE_ID, sex: sex!, food: { servings, excluded } },
         today,
         startDate || undefined,
       )
@@ -107,9 +105,6 @@ export function Questionnaire({ profile, onSaved, onCancel }: Props) {
             <Choices label="Objectif" options={entries(GOALS)} selected={goal ? [goal] : []} onToggle={setGoal} />
             {showErrors && !goal && <p className="warning">Choisis un objectif.</p>}
           </Question>
-          <Field label="Pourquoi t’y mettre maintenant ?" placeholder="Facultatif" value={why} onChange={(e) => setWhy(e.target.value)} />
-          <Field label="Ton objectif chiffré dans 12 semaines" placeholder="Ex. 24 séances faites" value={target} onChange={(e) => setTarget(e.target.value)} />
-          <p>Je te les rappellerai les jours sans envie.</p>
         </>
       )}
 

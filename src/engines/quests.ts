@@ -43,7 +43,7 @@ export function questTitle(quest: Pick<QuestInfo, 'type' | 'target' | 'exerciseI
     case 'cardio':
       return `Faire ${quest.target} minutes de cardio`
     case 'mensurations':
-      return 'Noter ton tour de taille'
+      return 'Mesurer ton tour de taille au mètre ruban'
     case 'courses':
       return 'Terminer la liste de courses'
     case 'menu':

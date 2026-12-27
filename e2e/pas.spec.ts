@@ -18,7 +18,13 @@ test('les pas se collent depuis le presse-papiers ou se saisissent', async ({ pa
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Pas du jour' }) })
   await page.evaluate(() => navigator.clipboard.writeText('une adresse copiée ailleurs'))
   await button('Coller mes pas').click()
-  await expect(card.getByRole('status')).toContainText('Je ne trouve pas')
+  await expect(card.getByRole('status')).toContainText('n’est pas un nombre de pas')
+
+  for (const nothing of ['', '0']) {
+    await page.evaluate((text) => navigator.clipboard.writeText(text), nothing)
+    await button('Coller mes pas').click()
+    await expect(card.getByRole('status')).toContainText('rien à coller')
+  }
 
   await page.evaluate(() => navigator.clipboard.writeText('2 324'))
   await button('Coller mes pas').click()
