@@ -49,7 +49,7 @@ export function Rewards({ rewards, nameOf }: { rewards: SessionRewards; nameOf: 
       {session.boss && (
         <section className={bossBeaten(report) ? 'card boss beaten' : 'card boss'}>
           <h2>
-            <Icon name="couronne" />
+            <Icon name="crane" />
             {bossBeaten(report) ? 'Boss vaincu !' : 'Le boss résiste'}
           </h2>
           <p>

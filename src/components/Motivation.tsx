@@ -8,6 +8,7 @@ import { ACHIEVEMENTS } from '../engines/game'
 import { isBossSession, isDeloadWeek } from '../engines/program'
 import { QUEST_XP, questTitle } from '../engines/quests'
 import { formatNumber, weekStart } from '../engines/tracking'
+import { CoachParrot } from './Crew'
 import { AchievementCard, LevelUp, QuestCard } from './game'
 import { Card } from './Screen'
 import type { GameState } from './useGame'
@@ -57,9 +58,12 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
     }),
   })
   return (
-    <Card title="Le mot du coach" className="coach">
-      <p>{message.text}</p>
-    </Card>
+    <div className="coach">
+      <CoachParrot />
+      <Card title="Le mot du coach">
+        <p>{message.text}</p>
+      </Card>
+    </div>
   )
 }
 
@@ -95,7 +99,7 @@ export function WeekReportCard({ state: { data, game }, plan }: { state: GameSta
   const following = addDays(start, 7)
   const planned = plan.all.filter((s) => s.programId === plan.program.id && weekStart(s.date) === following).length
   return (
-    <Card title="Bilan de la semaine" icon="sommet">
+    <Card title="Bilan de la semaine" icon="coffre">
       <p className="date">Semaine du {formatDate(start)}</p>
       <p className="target">{report.highlight}</p>
       <ul>

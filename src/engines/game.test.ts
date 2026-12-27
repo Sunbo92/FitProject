@@ -26,11 +26,11 @@ const main = (period: string, target: number): QuestInfo => ({ type: 'semaine', 
 describe('niveaux', () => {
   it('coûtent 200 + 50 × n XP, et le rang change tous les 5 niveaux', () => {
     expect(levelCost(1)).toBe(250)
-    expect(levelFor(0)).toEqual({ level: 1, rank: 'Recrue', current: 0, needed: 250 })
+    expect(levelFor(0)).toEqual({ level: 1, rank: 'Mousse', current: 0, needed: 250 })
     expect(levelFor(249).level).toBe(1)
     expect(levelFor(250)).toMatchObject({ level: 2, current: 0, needed: 300 })
     expect(levelFor(560)).toMatchObject({ level: 3, current: 10 })
-    expect([1, 5, 6, 11, 16, 21, 60].map(rankOf)).toEqual(['Recrue', 'Recrue', 'Régulier', 'Confirmé', 'Athlète', 'Vétéran', 'Vétéran'])
+    expect([1, 5, 6, 11, 16, 21, 60].map(rankOf)).toEqual(['Mousse', 'Mousse', 'Matelot', 'Second', 'Capitaine', 'Légende des mers', 'Légende des mers'])
   })
 })
 

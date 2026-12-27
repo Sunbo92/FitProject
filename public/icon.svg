@@ -1,8 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#ff9163"/>
-  <circle cx="150" cy="196" r="52" fill="#ffd36b"/>
-  <path d="M40 512 L286 150 L512 470 V512z" fill="#15363f"/>
-  <path d="M286 150 L40 512 H250 L300 330 L268 280z" fill="#2c6570"/>
-  <path d="M286 150 L216 253 L250 240 L272 274 L304 240 L330 268 L366 262z" fill="#fff4e2"/>
-  <path d="M286 156V76l58 21-58 22" fill="#fff4e2" stroke="#fff4e2" stroke-width="12" stroke-linejoin="round"/>
+  <style>
+    .pirate { fill: none; stroke: #1b1430; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round }
+    .skin { fill: #f2b07c } .hair { fill: #1fa59c } .cream { fill: #fff8e8 } .red { fill: #e8362f } .gold { fill: #ffc62e } .dark { fill: #37305c }
+    .eye, .grin { fill: #fff } .face { stroke-width: 4 } .pupil { stroke-width: 10 } .brow { stroke-width: 7 }
+    .stripe { stroke: #2585c7; stroke-width: 9 } .dots { stroke: #fff; stroke-width: 11 }
+  </style>
+  <rect width="512" height="512" fill="#1d93d6"/>
+  <g fill="#5cc3ee" transform="translate(256 270)"><path d="M0 0L420-38V38z" transform="rotate(15)"/><path d="M0 0L420-38V38z" transform="rotate(45)"/><path d="M0 0L420-38V38z" transform="rotate(75)"/><path d="M0 0L420-38V38z" transform="rotate(105)"/><path d="M0 0L420-38V38z" transform="rotate(135)"/><path d="M0 0L420-38V38z" transform="rotate(165)"/><path d="M0 0L420-38V38z" transform="rotate(195)"/><path d="M0 0L420-38V38z" transform="rotate(225)"/><path d="M0 0L420-38V38z" transform="rotate(255)"/><path d="M0 0L420-38V38z" transform="rotate(285)"/><path d="M0 0L420-38V38z" transform="rotate(315)"/><path d="M0 0L420-38V38z" transform="rotate(345)"/></g>
+  <g class="pirate" transform="translate(4 -4) scale(2.1)">
+      <path class="skin" d="M148 146c8-10 16-24 34-25 13-1 20 6 23 13l-3-22c-8-4-13-12-12-22 2-12 12-17 22-16 12 1 19 9 19 20 0 7-3 12-7 15 8 18 10 38-1 54-14 20-48 26-76 16z"/><path d="M176 138c8-7 18-7 24 0M196 88c4-4 8-5 12-4"/>
+      <g transform="translate(240) scale(-1 1)"><path class="skin" d="M148 146c8-10 16-24 34-25 13-1 20 6 23 13l-3-22c-8-4-13-12-12-22 2-12 12-17 22-16 12 1 19 9 19 20 0 7-3 12-7 15 8 18 10 38-1 54-14 20-48 26-76 16z"/><path d="M176 138c8-7 18-7 24 0M196 88c4-4 8-5 12-4"/></g>
+      <path class="cream" d="M74 150c16-14 76-14 92 0 6 26-6 48-12 66H86c-6-18-18-40-12-66z" />
+      <path class="stripe" d="M76 166c26 9 62 9 88 0M80 185c24 8 56 8 80 0M87 203c20 6 46 6 66 0" />
+      <path class="dark" d="M84 214h72l10 30H74z" />
+      <path class="gold" d="M82 210h76v13H82zM109 207h22v19h-22z" />
+      <path class="hair" d="M74 108l-14 2 8-16-14-8 16-7-6-15 18 3 38-20 38 20 18-3-6 15 16 7-14 8 8 16-14-2-6 20H80z" />
+      <path class="skin" d="M82 88c0-28 16-38 38-38s38 10 38 38c0 34-16 54-38 54S82 122 82 88z" />
+      <path class="hair" d="M82 86c-2-26 14-38 38-38s40 12 38 38l-10-13-9 7-9-9-10 9-10-9-9 9-9-7z" />
+      <g class="face">
+        <path class="eye" d="M93 101c0-15 22-15 22 0s-22 15-22 0zM125 101c0-15 22-15 22 0s-22 15-22 0z" />
+        <path class="pupil" d="M106 102h.1M134 102h.1" />
+        <path class="brow" d="M89 84l19 4M151 84l-19 4" />
+        <path class="grin" d="M97 117c15 6 31 6 46 0-1 14-11 20-23 20s-22-6-23-20z" />
+        <path d="M100 125c13 4 27 4 40 0" />
+      </g>
+          <path class="red" d="M156 62l26-12-6 14 16 4-14 8 2 12-26-16z" />
+          <path class="red" d="M76 76c0-28 18-42 44-42s44 14 44 42c-26-12-62-12-88 0z" />
+          <path class="dots" d="M98 57h.1M120 50h.1M142 57h.1" />
+        </g>
 </svg>

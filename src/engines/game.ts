@@ -14,7 +14,7 @@ import { isAssisted, usesWeight, victory, type SetLog, type Victory, type Workou
 export const XP = { set: 5, session: 100, express: 60, record: 50, weighIn: 20 } as const
 
 const LEVELS_PER_RANK = 5
-export const RANKS = ['Recrue', 'Régulier', 'Confirmé', 'Athlète', 'Vétéran'] as const
+export const RANKS = ['Mousse', 'Matelot', 'Second', 'Capitaine', 'Légende des mers'] as const
 /** Une absence plus longue compte comme un retour. */
 const COMEBACK_DAYS = 14
 

@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from 'react'
 import { amountOf, Calibrate } from '../components/Calibrate'
 import { MuscleMap } from '../components/MuscleMap'
 import { Card } from '../components/Screen'
-import { Summit } from '../components/Summit'
+import { Voyage } from '../components/Voyage'
 import { useLoads } from '../components/useLoads'
 import { usePlan } from '../components/usePlan'
 import { useWakeLock } from '../components/useWakeLock'
@@ -99,7 +99,7 @@ export function Calibration({ onClose }: { onClose: () => void }) {
     return (
       <>
         <header className="hero victory-scene">
-          <Summit progress={0} />
+          <Voyage treasure />
           <h1>{missing === 0 ? 'Tes charges sont prêtes' : 'C’est noté'}</h1>
           {rewarded === 0 && <p>+{QUEST_XP.calibrage} XP pour ta séance de calibrage.</p>}
         </header>
@@ -118,7 +118,7 @@ export function Calibration({ onClose }: { onClose: () => void }) {
           {missing > 0 && <p className="after-list">Ce qui manque se trouvera de la même façon la première fois que tu feras l’exercice.</p>}
         </Card>
         {template && (
-          <Card title="Ta première vraie séance" icon="sommet">
+          <Card title="Ta première vraie séance" icon="carte">
             <p>
               <span className="date">{formatDate(first.date)}</span>
               {template.name} : {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes, avec ces charges.

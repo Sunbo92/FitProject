@@ -5,7 +5,9 @@
 - Trois couches : `src/data` (référence, JSON), `src/engines` (fonctions pures, testées sans interface), `src/screens` et `src/components`.
 - Données utilisateur dans Dexie (`src/db`) ; un changement d'index ajoute une `version()`, sans modifier les précédentes.
 - Ambiance jeu de rôle originale (jamais l'identité d'un jeu existant) : briques dans `src/components/game.tsx`.
-- Direction artistique : une ascension en montagne au crépuscule (`src/components/Summit.tsx`), couleurs et formes en variables dans `src/styles.css`. Corail = agir (un seul bouton principal par écran), or = gagné, menthe = fait. Titres et chiffres en Barlow Condensed, embarquée dans `src/assets`.
+- Direction artistique : manga d'aventure et de pirates, dessins et textes entièrement originaux (jamais un personnage, nom, emblème, police ou image d'une œuvre existante). Décor marin dans `src/components/Voyage.tsx`, mascotte, avis de recherche et coach dans `src/components/Crew.tsx`, icônes dans `src/components/Icon.tsx`.
+- Couleurs et formes en variables dans `src/styles.css`. Rouge = agir (un seul bouton principal par écran), or = gagné, vert = fait. `--text`, `--muted`, `--link`, `--gain` et `--warn` changent selon le support (mer ou parchemin) : pas de couleur en dur. Titres et chiffres en Lilita One, embarquée dans `src/assets`.
+- `public/icon.svg` reprend le dessin de `PirateBody` : après une retouche, reporter le changement puis lancer `npm run icons`.
 - Pendant une séance, toute action utile tient dans `.dock`, en bas, sous le pouce.
 - XP, niveau et succès se calculent depuis les séances, mesures et quêtes (`src/engines/game.ts`) : ne jamais les stocker. `xpLog` reste vide.
 - La sauvegarde (export/import) doit inclure toutes les tables Dexie, dont `quests` et `achievements`. Une `version()` qui convertit des données doit aussi convertir les fichiers importés plus anciens (`src/db/backup.ts`).

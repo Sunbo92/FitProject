@@ -133,7 +133,7 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
           {(Object.keys(OTHER_MEALS) as OtherMeal[]).map((meal) => (
             <div key={meal} className="guide">
               <h3>{OTHER_MEALS[meal].label}</h3>
-              <p>Vise environ {rest[meal].calories} kcal et {rest[meal].protein} g de protéines. Des idées, à ajuster à ta faim :</p>
+              <p>Vise environ {rest[meal].calories} kcal et {rest[meal].protein} g de protéines. Des idées, à ajuster à ta faim&nbsp;:</p>
               <ul>
                 {examplePlates(plates[meal], excluded, date).map((text) => <li key={text}>{text}</li>)}
               </ul>

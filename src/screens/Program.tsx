@@ -5,7 +5,7 @@ import { MonthCalendar } from '../components/MonthCalendar'
 import { PostponeNotice, usePostpone } from '../components/postpone'
 import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
-import { Camps } from '../components/Summit'
+import { Route } from '../components/Voyage'
 import { usePlan } from '../components/usePlan'
 import { db } from '../db/db'
 import { createProgram, type CurrentPlan } from '../db/program'
@@ -23,7 +23,7 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
   const postpone = usePostpone()
   return (
     <>
-      {week !== undefined && <Camps weeks={program.weeks} current={week} />}
+      {week !== undefined && <Route weeks={program.weeks} current={week} />}
       <p>
         {GOALS[profile.goal]} · {profile.trainingDays.length} séances par semaine · {program.weeks} semaines.{' '}
         {program.guided
