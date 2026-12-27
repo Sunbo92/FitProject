@@ -2,6 +2,8 @@ import type { Constraint, Equipment } from './exercises'
 
 export const GOALS = { perte: 'Perte de graisse', forme: 'Remise en forme', muscle: 'Prise de muscle' } as const
 export const SEXES = { femme: 'Femme', homme: 'Homme' } as const
+/** Aliments que l'on peut exclure ; les ingrédients des recettes les reprennent (champ `food`). */
+export const FOODS = ['Poisson', 'Fruits de mer', 'Porc', 'Viande rouge', 'Volaille', 'Œufs', 'Produits laitiers', 'Gluten', 'Fruits à coque', 'Champignons', 'Vinaigrette'] as const
 export const SESSION_MINUTES = [30, 45, 60] as const
 /** Le poids du corps est toujours disponible, il n'est pas demandé. */
 export const GYM_EQUIPMENT = ['machine', 'poulie', 'halteres', 'barre', 'cardio'] as const satisfies Equipment[]

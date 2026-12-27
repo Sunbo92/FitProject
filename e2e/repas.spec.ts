@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test'
+
+test('les besoins viennent du questionnaire et les aliments exclus sont écartés', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Repas' }).click()
+  await page.getByRole('button', { name: 'Remplir le questionnaire' }).click()
+  await page.getByRole('button', { name: 'Femme' }).click()
+  await page.getByLabel('Année de naissance').fill('1990')
+  await page.getByLabel('Taille').fill('170')
+  await page.getByLabel('Poids').fill('65,5')
+  const next = () => page.getByRole('button', { name: 'Continuer' }).click()
+  await next()
+  await page.getByRole('button', { name: 'Perte de graisse' }).click()
+  for (let step = 0; step < 4; step++) await next()
+  await page.getByRole('button', { name: 'Volaille' }).click()
+  await page.getByRole('button', { name: 'Créer mon programme' }).click()
+  await page.getByRole('button', { name: 'Repas' }).click()
+  await expect(page.getByRole('heading', { name: 'Tes besoins par jour' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Cabillaud, petits pois/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Poulet, riz/ })).toHaveCount(0)
+})
+
+test('ouvre une fiche recette et ajuste les portions', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Repas' }).click()
+  await page.getByRole('button', { name: /^Poulet, riz/ }).click()
+  await expect(page.getByText('Pour 2 personnes')).toBeVisible()
+  await page.getByRole('button', { name: 'Une personne de moins' }).click()
+  await expect(page.getByText('Pour 1 personne')).toBeVisible()
+  await page.getByRole('button', { name: '‹ Recettes' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Repas' })).toBeVisible()
+})

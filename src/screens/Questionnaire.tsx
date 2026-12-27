@@ -6,11 +6,10 @@ import { db } from '../db/db'
 import { PROFILE_ID, saveProfile } from '../db/program'
 import { toIsoDate, WEEKDAYS } from '../engines/dates'
 import { CONSTRAINTS, EQUIPMENT, type Constraint, type Equipment } from '../engines/exercises'
-import { canTrainWith, checkBody, GOALS, GYM_EQUIPMENT, sameTraining, SESSION_MINUTES, SEXES, type Goal, type Profile, type Sex } from '../engines/profile'
+import { canTrainWith, checkBody, FOODS, GOALS, GYM_EQUIPMENT, sameTraining, SESSION_MINUTES, SEXES, type Goal, type Profile, type Sex } from '../engines/profile'
 import { lacksRest } from '../engines/program'
 
 const STEPS = ['Toi', 'Ton objectif', 'Tes séances', 'Ta salle', 'Ton corps', 'Tes repas']
-const FOODS = ['Poisson', 'Fruits de mer', 'Porc', 'Viande rouge', 'Volaille', 'Œufs', 'Produits laitiers', 'Gluten', 'Fruits à coque', 'Champignons', 'Vinaigrette']
 
 const entries = <K extends string>(labels: Record<K, string>) => Object.entries(labels) as [K, string][]
 /** Accepte la virgule du clavier français ; NaN si vide ou illisible. */
@@ -157,7 +156,7 @@ export function Questionnaire({ profile, onSaved, onCancel }: Props) {
             <Choices label="Nombre de personnes" options={[1, 2, 3, 4, 5, 6].map((count) => [count, String(count)] as const)} selected={[servings]} onToggle={setServings} />
           </Question>
           <Question title="Qu’est-ce que tu ne manges pas ?">
-            <Choices label="Aliments exclus" options={FOODS.map((food) => [food, food] as const)} selected={excluded} onToggle={(food) => setExcluded(toggle(excluded, food))} />
+            <Choices label="Aliments exclus" options={FOODS.map((food) => [food as string, food] as const)} selected={excluded} onToggle={(food) => setExcluded(toggle(excluded, food))} />
           </Question>
           {replacesProgram && <p className="warning">Tes séances à venir seront remplacées par un nouveau programme. Celles déjà faites sont gardées.</p>}
           {failed && <p className="warning" role="alert">L’enregistrement a échoué. Réessaie.</p>}
