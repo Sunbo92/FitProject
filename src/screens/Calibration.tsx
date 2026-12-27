@@ -166,7 +166,9 @@ export function Calibration({ onClose }: { onClose: () => void }) {
                     ? '✓ déjà connue par tes séances'
                     : load?.trials?.length
                       ? 'commencé'
-                      : 'à trouver'}
+                      : load?.guessKg !== undefined
+                        ? `environ ${amountOf(exercise, load.guessKg)}, à vérifier`
+                        : 'à trouver'}
               </small>
             </span>
           </button>

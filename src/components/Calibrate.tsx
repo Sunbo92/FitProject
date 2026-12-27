@@ -32,7 +32,8 @@ export function MachineFields({ exercise, load, settings }: { exercise: Exercise
   return (
     <>
       <p>
-        Écart entre deux poids de la machine, par exemple 10, 15, 20 : crans de 5 kg. Si tu ne sais pas, laisse vide.
+        Un cran, c’est l’écart entre deux poids de la machine. Si elle affiche 10, 15, 20, ses crans sont de 5 kg. À la maison, ou
+        si tu ne sais pas, laisse vide.
       </p>
       <Choices
         label="Crans de la machine"
@@ -96,8 +97,8 @@ function Known({ exercise, load, bodyWeightKg, onBack, onFound }: {
       {found && (
         <Card title={`Ta charge de travail : ${amountOf(exercise, found.weightKg)}`}>
           <p>
-            Un peu plus léger que ce que tu peux faire, pour plusieurs séries propres.
-            {mode === 'serie' && ` Maximum estimé : ${formatKg(found.maxKg)}, à titre de repère.`}
+            C’est le poids que le coach te donnera : un peu plus léger que ce que tu peux faire, pour tenir plusieurs séries propres.
+            {mode === 'serie' && ` Tu pourrais sans doute soulever ${formatKg(found.maxKg)} une seule fois : c’est un repère, ne l’essaie pas.`}
           </p>
         </Card>
       )}
@@ -121,12 +122,14 @@ function Known({ exercise, load, bodyWeightKg, onBack, onFound }: {
  * Trouve la charge de départ d'un exercice : saisie directe, ou séries d'essai très légères.
  * Les essais sont enregistrés au fur et à mesure : on peut quitter et reprendre à tout moment.
  */
-export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, onFound, onSkip, onReplace }: {
+export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, known = false, onFound, onSkip, onReplace }: {
   exercise: Exercise
   load?: Load
   settings: string
   bodyWeightKg?: number
   doneLabel: string
+  /** Ouvre directement la saisie d'une charge connue. */
+  known?: boolean
   /** `last` : dernière série d'essai, absente si la charge a été saisie. */
   onFound: (found: FoundLoad, last?: Trial) => void
   onSkip: () => void
@@ -134,9 +137,9 @@ export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, o
 }) {
   const trials = load?.trials ?? []
   const step = stepOf(exercise, load)
-  const result = nextTrial(exercise, trials, step, bodyWeightKg)
+  const result = nextTrial(exercise, trials, step, bodyWeightKg, load?.guessKg)
   const last = trials.at(-1)
-  const [view, setView] = useState<'place' | 'known' | 'trial'>(last ? 'trial' : 'place')
+  const [view, setView] = useState<'place' | 'known' | 'trial'>(known ? 'known' : last ? 'trial' : 'place')
   const [sheets, setSheets] = useState<string[]>([])
   // Poids réellement pris, si celui proposé n'existe pas.
   const [actual, setActual] = useState<number>()
@@ -150,7 +153,7 @@ export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, o
     unlockSound()
     const next = [...trials, { weightKg, feeling }]
     setTrials(next)
-    if ('next' in nextTrial(exercise, next, step, bodyWeightKg)) {
+    if ('next' in nextTrial(exercise, next, step, bodyWeightKg, load?.guessKg)) {
       setRest({ endsAt: Date.now() + TRIAL_REST_SECONDS * 1000, seconds: TRIAL_REST_SECONDS })
     }
     window.scrollTo(0, 0)
@@ -220,7 +223,7 @@ export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, o
       </>
     )
   } else if (view === 'known') {
-    body = <Known exercise={exercise} load={load} bodyWeightKg={bodyWeightKg} onBack={() => setView('place')} onFound={onFound} />
+    body = <Known exercise={exercise} load={load} bodyWeightKg={bodyWeightKg} onBack={known ? onSkip : () => setView('place')} onFound={onFound} />
   } else if ('found' in result) {
     const { weightKg, maxKg } = result.found
     body = (
@@ -235,7 +238,7 @@ export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, o
                 ? 'Tu gardes un peu de réserve : c’est exactement ce qu’il faut.'
                 : 'On s’arrête là pour les essais. Si c’est encore facile, je monterai dès la prochaine séance.'}
           </p>
-          <p>Maximum estimé : {formatKg(maxKg)}. C’est un repère, jamais une charge à essayer.</p>
+          <p>Maximum estimé, le poids que tu pourrais soulever une seule fois : {formatKg(maxKg)}. C’est un repère, jamais une charge à essayer.</p>
         </Card>
         {undo}
         <div className="dock">
@@ -256,7 +259,13 @@ export function Calibrate({ exercise, load, settings, bodyWeightKg, doneLabel, o
           </p>
           <p>
             Essai {trials.length + 1} sur {MAX_TRIALS} au plus.{' '}
-            {last ? 'C’était facile : on monte.' : 'C’est très léger exprès. Bouge lentement et arrête-toi si tu as mal.'}
+            {last?.feeling === 'dur'
+              ? 'C’était trop lourd : on baisse nettement.'
+              : last
+                ? 'C’était facile : on monte.'
+                : load?.guessKg !== undefined
+                  ? 'On vérifie ton estimation. Bouge lentement et arrête-toi si tu as mal.'
+                  : 'C’est très léger exprès. Bouge lentement et arrête-toi si tu as mal.'}
           </p>
         </div>
         {last ? undo : (

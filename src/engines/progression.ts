@@ -140,7 +140,7 @@ export function prescribe(
   if (!last) {
     return {
       kind: 'calibration',
-      ...(loaded && { weightKg: startingLoad(exercise, context.bodyWeightKg, step) }),
+      ...(loaded && { weightKg: load?.guessKg ?? startingLoad(exercise, context.bodyWeightKg, step) }),
       reps: each(() => min),
       message: !loaded
         ? `Première fois : le but est de bien faire le geste, sans forcer.`
