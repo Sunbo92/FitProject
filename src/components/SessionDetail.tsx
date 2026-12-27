@@ -25,8 +25,8 @@ export function SessionDetail({ template, onBack, onStart }: {
   const plan = usePlan()
   const sessions = useLiveQuery(() => finishedSessions(db))
   // La séance démarrée sera la prochaine prévue avec ce contenu.
-  const planned = plan?.upcoming.find((session) => session.templateKey === template.key)
-  const deload = planned !== undefined && isDeloadWeek(planned.week)
+  const planned = plan && [...plan.missed, ...plan.upcoming].find((session) => session.templateKey === template.key)
+  const deload = !!planned && isDeloadWeek(planned.week)
   const goalOf = (item: ProgramExercise): string | null => {
     if (!sessions) return null
     const target = prescribe(EXERCISE_BY_ID.get(item.exerciseId)!, item, { sessions, date: toIsoDate(new Date()), deload })

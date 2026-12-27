@@ -193,6 +193,18 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
 .shop input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
 .shop label:has(input:checked) { opacity: 0.55; }
 .shop label:has(input:checked) span { text-decoration: line-through; }
+/* Calendrier */
+.month-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.month-head button { width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font-size: 1.4rem; }
+.month-head strong::first-letter { text-transform: uppercase; }
+.month { margin-bottom: 8px; }
+.month > span { text-align: center; color: var(--muted); font-size: 0.75rem; }
+.card .month button { min-height: 44px; background: var(--bg); font-weight: 400; }
+.card .month button.planned { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.card .month button.done { background: var(--xp); border-color: var(--xp); color: var(--on-accent); font-weight: 700; }
+.card .month button.missed { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+.card .month button.today { text-decoration: underline; text-underline-offset: 4px; }
+.card .month button[aria-pressed='true'] { background: var(--text); border-color: var(--text); color: var(--on-accent); }
 /* Progression */
 .chart { margin: 0; }
 .chart figcaption { margin-bottom: 8px; color: var(--muted); }
