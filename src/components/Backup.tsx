@@ -133,6 +133,7 @@ export function BackupControls() {
       <button type="button" className="primary spaced" disabled={!ready} onClick={() => void save()}>
         Sauvegarder mes données
       </button>
+      <p className="hint">Sans tes photos de repas ni ta clé Claude, qui restent sur ce téléphone.</p>
       <RestoreBackup />
     </>
   )

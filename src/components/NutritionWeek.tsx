@@ -38,10 +38,11 @@ function Report({ week, needs }: { week: WeekNutrition; needs: Target }) {
       <ul>
         {week.logged > 0 && (
           <li>
-            Repas notés : {week.logged} sur {week.expected}
+            Déjeuners et dîners notés : {week.logged} sur {week.expected}
             {missing > 0 && (missing > 1 ? `. Les ${missing} autres ne faussent pas la moyenne` : '. L’autre ne fausse pas la moyenne')}
           </li>
         )}
+        {week.breakfasts > 0 && <li>Petit-déjeuner : {week.breakfasts} jour{week.breakfasts > 1 && 's'}</li>}
         {vegetables.meals > 0 && <li>Légumes : {vegetables.meals} déjeuners et dîners sur {vegetables.logged} notés</li>}
         {HABIT_IDS.filter((id) => week.habits[id] > 0).map((id) => <li key={id}>{HABITS[id]} : {week.habits[id]} jour{week.habits[id] > 1 && 's'} sur 7</li>)}
       </ul>

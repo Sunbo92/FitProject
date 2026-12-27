@@ -61,7 +61,7 @@ export function PhotoKeyCard() {
         </>
       ) : (
         <>
-          <p>Avec ta clé Claude, une photo suffit pour estimer un repas. Sans clé, le reste marche pareil.</p>
+          <p>Avec ta clé Claude, une photo suffit pour estimer un repas. Sans clé, tu peux déjà ajouter tes photos : elles restent sur ce téléphone 30 jours au plus, prêtes à être analysées.</p>
           <form onSubmit={submit} noValidate>
             <Field label="Clé Claude" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="sk-ant-…" value={typed} onChange={(event) => setTyped(event.target.value)} />
             <button type="submit" className="secondary">Enregistrer la clé</button>
@@ -72,7 +72,7 @@ export function PhotoKeyCard() {
       <details>
         <summary>Obtenir une clé avec ton forfait Max</summary>
         <ol>
-          <li><Link to="credits">Ouvre la facturation Claude</Link>. Dans « API credits », touche « Link organization » et accepte. Il faut 7 jours de forfait.</li>
+          <li><Link to="credits">Ouvre la facturation Claude</Link>. Dans « API credits », touche « Link organization » et accepte. La section n’apparaît pas ? Vérifie sur claude.ai dans un navigateur, pas dans l’app Claude, et que ton forfait Max a plus de 7 jours.</li>
           <li>N’achète pas de crédits et laisse le rechargement automatique éteint : sans crédit, l’analyse s’arrête, rien n’est facturé.</li>
           <li><Link to="limit">Fixe une limite de dépense</Link> de 5 $ par mois.</li>
           <li><Link to="key">Crée une clé</Link> nommée FitCoach. « Linked account » : toi. « Scope » : un seul espace de travail, pas « Organization ».</li>

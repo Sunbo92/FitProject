@@ -40,8 +40,7 @@ test('note une recette, une estimation et le dîner prévu, puis corrige', async
   await start(page, '2035-01-02T20:00:00')
   await button(page, 'Créer mon menu').click()
 
-  await button(page, /^Petit-déjeuner À noter/).click()
-  await expect(page.getByText(/ajoute ta clé Claude/)).toBeVisible()
+  await button(page, /^Petit-déjeuner Facultatif/).click()
   await button(page, 'Une recette de l’app').click()
   await button(page, /^Porridge à la banane/).click()
   await button(page, 'Enregistrer').click()
@@ -94,7 +93,7 @@ test('analyse une photo avec la clé du téléphone, absente de la sauvegarde', 
 
   await button(page, 'Repas').click()
   await button(page, /^Déjeuner À noter/).click()
-  await page.getByLabel('Prendre une photo').setInputFiles({ name: 'repas.png', mimeType: 'image/png', buffer: await picture(page) })
+  await page.getByLabel('Ajouter une photo').setInputFiles({ name: 'repas.png', mimeType: 'image/png', buffer: await picture(page) })
   await page.getByLabel(/Une précision/).fill('sauce au yaourt')
   expect(sent).toHaveLength(0)
   await button(page, 'Analyser avec Claude').click()
@@ -147,16 +146,44 @@ test('le dimanche, la semaine à table se résume sans compter les oublis', asyn
     await page.clock.setFixedTime(new Date(now))
     await page.reload()
     await button(page, 'Repas').click()
-    for (const slot of ['Petit-déjeuner', 'Déjeuner', 'Dîner']) await note(slot)
+    for (const slot of ['Déjeuner', 'Dîner']) await note(slot)
   }
   await page.clock.setFixedTime(new Date('2035-01-07T18:00:00'))
   await page.reload()
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Ta semaine à table' }) })
   await expect(card.getByText('Ta journée type')).toBeVisible()
-  await expect(card.getByText(/Repas notés : 6 sur 18\. Les 12 autres/)).toBeVisible()
+  await expect(card.getByText(/Déjeuners et dîners notés : 4 sur 12\. Les 8 autres/)).toBeVisible()
   await button(page, 'Repas').click()
   await button(page, 'Mon bilan de la semaine').click()
   await expect(page.getByRole('heading', { name: 'Cette semaine' })).toBeVisible()
   await button(page, '‹ Avant').click()
   await expect(page.getByText(/Rien de noté cette semaine/)).toBeVisible()
+})
+
+test('sans clé, la photo reste avec le repas, puis s’analyse quand la clé arrive', async ({ page }) => {
+  await start(page, '2035-01-02T13:00:00')
+  let calls = 0
+  await page.route('https://api.anthropic.com/**', (route) => {
+    calls++
+    return json(route, 200, answer({ repas_visible: true, plat: 'Pâtes au thon', calories_kcal: 720, proteines_g: 41, vraie_part_de_legumes: false }))
+  })
+  await button(page, /^Déjeuner À noter/).click()
+  await page.getByLabel('Ajouter une photo').setInputFiles({ name: 'repas.png', mimeType: 'image/png', buffer: await picture(page) })
+  await expect(page.getByRole('img', { name: 'Ton repas' })).toBeVisible()
+  await button(page, 'Noter ce repas').click()
+  await expect(button(page, /^Déjeuner ✓ Repas en photo/)).toBeVisible()
+  expect(calls).toBe(0)
+
+  // Une semaine plus tard, le jour n’est plus dans la bande : la photo reste accessible.
+  await page.clock.setFixedTime(new Date('2035-01-09T13:00:00'))
+  await page.evaluate((key) => localStorage.setItem('fitcoach.claudeKey', key), FAKE_KEY)
+  await page.reload()
+  await button(page, 'Repas').click()
+  await button(page, /^Analyser ma photo en attente/).click()
+  await button(page, 'Faire analyser la photo').click()
+  await button(page, 'Analyser avec Claude').click()
+  await button(page, 'Enregistrer').click()
+  await expect(button(page, /^Déjeuner ✓ Pâtes au thon/)).toBeVisible()
+  await expect(button(page, /photo en attente/)).toHaveCount(0)
+  expect(calls).toBe(1)
 })

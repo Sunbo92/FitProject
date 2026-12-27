@@ -14,8 +14,11 @@ export const SLOTS = {
 } as const
 export type Slot = keyof typeof SLOTS
 export const SLOT_IDS = Object.keys(SLOTS) as Slot[]
-/** Repas attendus chaque jour ; la collation est facultative. */
-export const MAIN_SLOTS = ['petit-dejeuner', 'dejeuner', 'diner'] as const satisfies readonly Slot[]
+/** Repas attendus chaque jour. */
+export const MAIN_SLOTS = ['dejeuner', 'diner'] as const satisfies readonly Slot[]
+/** Repas facultatifs : ne pas en noter veut dire ne pas en avoir pris, jamais un oubli. */
+export const OPTIONAL_SLOTS = ['petit-dejeuner', 'collation'] as const satisfies readonly Slot[]
+export const isOptional = (slot: Slot) => (OPTIONAL_SLOTS as readonly Slot[]).includes(slot)
 
 export interface MealLog {
   source: 'recette' | 'photo' | 'assiette'
@@ -111,13 +114,15 @@ export interface WeekNutrition {
   expected: number
   /** Une journée type, moyenne des repas notés ; absente s'il n'y en a pas assez. */
   typical?: Target & { caloriesVerdict: Verdict; proteinReached: boolean }
+  /** Jours avec un petit-déjeuner noté. */
+  breakfasts: number
   /** Déjeuners et dîners avec une vraie part de légumes, sur ceux notés. */
   vegetables: { meals: number; logged: number }
   habits: Record<HabitId, number>
   highlight: string
 }
 
-/** Repas notés de chaque sorte avant de parler d'une journée type. */
+/** Déjeuners et dîners notés, de chaque, avant de parler d'une journée type. */
 const MIN_PER_SLOT = 2
 const MARGIN = 0.15
 const PROTEIN_REACHED = 0.9
@@ -125,8 +130,9 @@ const PROTEIN_REACHED = 0.9
 const average = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length
 
 /**
- * Bilan de la semaine qui commence le lundi `start`. Un repas non noté n'est jamais compté comme zéro :
- * la journée type additionne la moyenne de chaque repas, sur les seuls jours où il est noté.
+ * Bilan de la semaine qui commence le lundi `start`. Un déjeuner ou un dîner non noté n'est jamais compté comme zéro :
+ * la journée type additionne leurs moyennes, sur les seuls jours où ils sont notés. Le petit-déjeuner et les
+ * collations, facultatifs, sont répartis sur tous les jours où quelque chose est noté.
  */
 export function weekNutrition(days: { date: string; day: MealDay; planned?: MealLog }[], needs: Target, start: string, today: string): WeekNutrition {
   const end = addDays(start, 6)
@@ -143,10 +149,10 @@ export function weekNutrition(days: { date: string; day: MealDay; planned?: Meal
 
   let typical: WeekNutrition['typical']
   if (main.every((list) => list.length >= MIN_PER_SLOT)) {
-    const snacks = slots('collation')
+    const optional = OPTIONAL_SLOTS.flatMap(slots)
     const fed = week.filter(({ meals }) => Object.keys(meals).length > 0).length
     const total = (key: 'calories' | 'protein') =>
-      main.reduce((sum, list) => sum + average(list.map((log) => log[key])), 0) + snacks.reduce((sum, log) => sum + log[key], 0) / fed
+      main.reduce((sum, list) => sum + average(list.map((log) => log[key])), 0) + optional.reduce((sum, log) => sum + log[key], 0) / fed
     const calories = roundTo(total('calories'), 100)
     const protein = roundProtein(total('protein'))
     const ratio = total('calories') / Math.max(needs.calories, MIN_CALORIES)
@@ -166,6 +172,7 @@ export function weekNutrition(days: { date: string; day: MealDay; planned?: Meal
     logged,
     expected,
     ...(typical && { typical }),
+    breakfasts: slots('petit-dejeuner').length,
     vegetables,
     habits: Object.fromEntries(HABIT_IDS.map((id) => [id, week.filter(({ habits }) => habits.includes(id)).length])) as Record<HabitId, number>,
     highlight: highlightOf(started, typical, vegetables),
@@ -174,9 +181,9 @@ export function weekNutrition(days: { date: string; day: MealDay; planned?: Meal
 
 function highlightOf(started: boolean, typical: WeekNutrition['typical'], { meals, logged }: WeekNutrition['vegetables']): string {
   if (!started) return 'Rien de noté cette semaine, et ce n’est pas grave. Un seul repas suffit pour commencer.'
-  if (!typical) return 'Encore quelques repas notés et je te donne une journée type. Au moins deux de chaque.'
+  if (!typical) return 'Encore quelques repas notés et je te donne une journée type. Il faut au moins deux déjeuners et deux dîners.'
   if (typical.caloriesVerdict === 'dessous') return 'Tes journées semblent légères. Si tout est bien noté, mange un peu plus : il faut du carburant pour progresser.'
-  if (!typical.proteinReached) return 'Piste pour la semaine prochaine : une part de protéines en plus, au petit-déjeuner ou en collation.'
+  if (!typical.proteinReached) return 'Piste pour la semaine prochaine : une part de protéines en plus, à un repas ou en collation.'
   if (typical.caloriesVerdict === 'dessus') return 'Semaine généreuse, avec les protéines au rendez-vous. Un dessert ou une sauce en moins suffit à revenir vers ton repère.'
   if (logged > 0 && meals < logged / 2) return 'Calories et protéines sont dans tes repères. Ajoute des légumes midi et soir, et c’est complet.'
   return 'Belle semaine : calories, protéines et légumes sont au rendez-vous. Garde ce cap.'

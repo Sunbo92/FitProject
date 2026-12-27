@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from './dates'
-import type { MealLog, Slot } from './foodLog'
+import { MAIN_SLOTS, type MealLog, type Slot } from './foodLog'
 import type { Target } from './menu'
 
 // La journée de repas : objectifs, habitudes et repères. Fonctions pures.
@@ -60,10 +60,10 @@ export function examplePlates(plates: Plate[], excluded: string[], date: string,
     allowed[(((start + index) % allowed.length) + allowed.length) % allowed.length].text)
 }
 
-/** Un point par habitude cochée et par repas noté, dîner prévu compris ; un menu ou des courses en valent quinze. */
+/** Un point par habitude cochée et par déjeuner ou dîner noté, pour ne pas pousser aux repas facultatifs ; un menu ou des courses en valent quinze. */
 export const MENU_POINTS = 15
 export const mealPoints = (days: MealDay[]): number =>
   days.reduce((total, { habits, dinnerDone, meals = {} }) => {
-    const logged = Object.keys(meals).length + (dinnerDone && !meals.diner ? 1 : 0)
+    const logged = MAIN_SLOTS.filter((slot) => meals[slot] || (slot === 'diner' && dinnerDone)).length
     return total + habits.length + logged
   }, 0)

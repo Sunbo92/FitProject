@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
 import { readKey } from '../claude/key'
 import { analysePhoto, shrinkPhoto } from '../claude/mealPhoto'
+import { PHOTO_DAYS } from '../db/photos'
 import { MEAL_DATA } from '../data/meals'
 import {
   AMOUNTS, DEFAULT_PLATE, EXTRAS, plateLog, recipeLog, SIZES, SLOTS,
@@ -14,7 +15,7 @@ import { Stepper } from './Stepper'
 
 const options = <T extends string>(labels: Record<T, string>) => Object.entries(labels) as [T, string][]
 
-function PlateForm({ onDone }: { onDone: (log: MealLog) => void }) {
+function PlateForm({ photo, onDone }: { photo?: string; onDone: (log: MealLog) => void }) {
   const [plate, setPlate] = useState<Plate>(DEFAULT_PLATE)
   const log = plateLog(plate)
   const amount = (label: string, key: 'protein' | 'starch' | 'vegetables') => (
@@ -25,6 +26,7 @@ function PlateForm({ onDone }: { onDone: (log: MealLog) => void }) {
   )
   return (
     <Card title="Ton assiette">
+      {photo && <img className="meal-photo" src={photo} alt="Ton repas" />}
       <h3>Taille</h3>
       <Choices<Size> label="Taille" options={options(SIZES)} selected={[plate.size]} onToggle={(size) => setPlate({ ...plate, size })} />
       {amount('Viande, poisson, œufs, laitage', 'protein')}
@@ -33,14 +35,15 @@ function PlateForm({ onDone }: { onDone: (log: MealLog) => void }) {
       <h3>En plus</h3>
       <Choices<Extra> label="En plus" options={options(EXTRAS)} selected={plate.extras} onToggle={(extra) => setPlate({ ...plate, extras: toggle(plate.extras, extra) })} />
       <p className="facts" role="status"><span>≈ {log.calories} kcal</span><span>{log.protein} g prot.</span></p>
-      <button type="button" className="primary" disabled={log.calories === 0} onClick={() => onDone(log)}>Noter ce repas</button>
+      <button type="button" className="primary" disabled={log.calories === 0} onClick={() => onDone(photo ? { ...log, label: 'Repas en photo' } : log)}>Noter ce repas</button>
+      {photo && <p className="hint">La photo reste sur ton téléphone, {PHOTO_DAYS} jours au plus. Tu pourras la faire analyser quand ta clé Claude sera dans Profil.</p>}
     </Card>
   )
 }
 
-function PhotoForm({ slot, url, apiKey, onDone, onManual }: {
+function PhotoForm({ slot, photo, apiKey, onDone, onManual }: {
   slot: Slot
-  url: string
+  photo: string
   apiKey: string
   onDone: (log: MealLog) => void
   onManual: () => void
@@ -57,14 +60,6 @@ function PhotoForm({ slot, url, apiKey, onDone, onManual }: {
     running.current = controller
     setBusy(true)
     setMessage('Claude regarde ton assiette…')
-    let photo: string
-    try {
-      photo = await shrinkPhoto(url)
-    } catch {
-      setBusy(false)
-      setMessage('Impossible de lire cette photo. Essaie avec une autre.')
-      return
-    }
     const outcome = await analysePhoto(apiKey, photo, SLOTS[slot], note, controller.signal).catch(() => ({ failure: 'reseau' as const }))
     if (controller.signal.aborted) return
     setBusy(false)
@@ -74,11 +69,11 @@ function PhotoForm({ slot, url, apiKey, onDone, onManual }: {
 
   return (
     <Card title="Ta photo">
-      <img className="meal-photo" src={url} alt="Repas à analyser" />
+      <img className="meal-photo" src={photo} alt="Repas à analyser" />
       <Field label="Une précision ? (facultatif)" placeholder="sauce au yaourt, moitié mangée…" maxLength={200} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} />
       {message && <p role="status">{message}</p>}
       <button type="button" className="primary" disabled={busy} onClick={() => void analyse()}>Analyser avec Claude</button>
-      <p className="hint">La photo part chez Anthropic seulement quand tu touches ce bouton. FitCoach ne la garde pas.</p>
+      <p className="hint">La photo part chez Anthropic seulement quand tu touches ce bouton. Une fois le repas noté, FitCoach l’efface.</p>
       <button type="button" className="link" onClick={onManual}>Estimer à la main</button>
     </Card>
   )
@@ -114,16 +109,23 @@ function Review({ draft, onSave }: { draft: MealLog; onSave: (log: MealLog) => v
   )
 }
 
-type Step = { name: 'choix' | 'recettes' | 'assiette' } | { name: 'photo'; url: string } | { name: 'bilan'; draft: MealLog }
+type Step =
+  | { name: 'choix' | 'recettes' }
+  | { name: 'assiette'; photo?: string }
+  | { name: 'photo'; photo: string }
+  /** `photo` : à garder avec le repas ; absente une fois analysée. */
+  | { name: 'bilan'; draft: MealLog; photo?: string }
 
-export function MealLogger({ slot, current, planned, excluded, backLabel, onSave, onClose }: {
+export function MealLogger({ slot, current, photo, planned, excluded, backLabel, onSave, onClose }: {
   slot: Slot
   current?: MealLog
+  /** Photo gardée avec ce repas, pas encore analysée. */
+  photo?: string
   /** Dîner prévu au menu ce jour-là. */
   planned?: MealLog
   excluded: string[]
   backLabel: string
-  onSave: (log: MealLog | null, planned: boolean) => void
+  onSave: (log: MealLog | null, options: { planned?: boolean; photo?: string }) => void
   onClose: () => void
 }) {
   const [step, setStep] = useState<Step>({ name: 'choix' })
@@ -131,18 +133,24 @@ export function MealLogger({ slot, current, planned, excluded, backLabel, onSave
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
   }, [step.name])
-  const photoUrl = step.name === 'photo' ? step.url : undefined
-  useEffect(() => () => {
-    if (photoUrl) URL.revokeObjectURL(photoUrl)
-  }, [photoUrl])
-  const review = (draft: MealLog) => setStep({ name: 'bilan', draft })
-  const save = (log: MealLog | null, isPlanned = false) => {
-    onSave(log, isPlanned)
+  const [message, setMessage] = useState('')
+  const review = (draft: MealLog, kept?: string) => setStep({ name: 'bilan', draft, photo: kept })
+  const save = (log: MealLog | null, options: { planned?: boolean; photo?: string } = {}) => {
+    onSave(log, options)
     onClose()
   }
-  const choosePhoto = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file) setStep({ name: 'photo', url: URL.createObjectURL(file) })
+  const choosePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.target
+    const file = input.files?.[0]
+    if (!file) return
+    setMessage('')
+    try {
+      const chosen = await shrinkPhoto(file)
+      setStep(apiKey ? { name: 'photo', photo: chosen } : { name: 'assiette', photo: chosen })
+    } catch {
+      input.value = ''
+      setMessage('Impossible de lire cette photo. Essaie avec une autre.')
+    }
   }
 
   const first = step.name === 'choix'
@@ -157,40 +165,42 @@ export function MealLogger({ slot, current, planned, excluded, backLabel, onSave
             onOpen={(recipe) => review(recipeLog(recipe, MEAL_DATA.ingredients))}
           />
         )}
-        {step.name === 'assiette' && <PlateForm onDone={(log) => save(log)} />}
+        {step.name === 'assiette' && <PlateForm photo={step.photo} onDone={(log) => save(log, { photo: step.photo })} />}
         {step.name === 'photo' && apiKey && (
-          <PhotoForm slot={slot} url={step.url} apiKey={apiKey} onDone={review} onManual={() => setStep({ name: 'assiette' })} />
+          <PhotoForm slot={slot} photo={step.photo} apiKey={apiKey} onDone={(log) => review(log)} onManual={() => setStep({ name: 'assiette', photo: step.photo })} />
         )}
-        {step.name === 'bilan' && <Review draft={step.draft} onSave={(log) => save(log)} />}
+        {step.name === 'bilan' && <Review draft={step.draft} onSave={(log) => save(log, { photo: step.photo })} />}
         {first && (
           <>
             {current && (
               <Card title="Déjà noté" className="rested">
+                {photo && <img className="meal-photo" src={photo} alt="Ton repas" />}
                 <p>{current.label}</p>
                 <p className="facts"><span>≈ {current.calories} kcal</span><span>{current.protein} g prot.</span></p>
+                {photo && apiKey && (
+                  <button type="button" className="primary spaced" onClick={() => setStep({ name: 'photo', photo })}>Faire analyser la photo</button>
+                )}
                 <div className="split even">
-                  <button type="button" className="secondary" onClick={() => review(current)}>Ajuster</button>
+                  <button type="button" className="secondary" onClick={() => review(current, photo)}>Ajuster</button>
                   <button type="button" className="secondary" onClick={() => save(null)}>Effacer</button>
                 </div>
               </Card>
             )}
             <Card title={current ? 'Noter autre chose' : 'Qu’as-tu mangé ?'}>
               {planned && !current && (
-                <button type="button" className="row" onClick={() => save(planned, true)}>
+                <button type="button" className="row" onClick={() => save(planned, { planned: true })}>
                   {planned.label}
                   <small>Le dîner prévu · {planned.calories} kcal</small>
                 </button>
               )}
-              {apiKey ? (
-                <label className="primary file">
-                  Prendre une photo
-                  <input type="file" accept="image/*" onChange={choosePhoto} />
-                </label>
-              ) : (
-                <p className="hint">Pour estimer un repas avec une photo, ajoute ta clé Claude dans l’onglet Profil.</p>
-              )}
+              <label className={photo && apiKey ? 'secondary file' : 'primary file'}>
+                {photo ? 'Changer la photo' : 'Ajouter une photo'}
+                <input type="file" accept="image/*" onChange={(event) => void choosePhoto(event)} />
+              </label>
+              {message && <p role="status">{message}</p>}
               <button type="button" className="secondary" onClick={() => setStep({ name: 'recettes' })}>Une recette de l’app</button>
               <button type="button" className="secondary" onClick={() => setStep({ name: 'assiette' })}>Estimer à la main</button>
+              {!apiKey && <p className="hint">Sans clé Claude, ta photo est gardée avec le repas et tu estimes toi-même, en quelques touches.</p>}
             </Card>
           </>
         )}
