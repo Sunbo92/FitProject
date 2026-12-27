@@ -1,0 +1,46 @@
+:root {
+  --bg: #0e1116;
+  --surface: #181d25;
+  --line: #2a313c;
+  --text: #f2f4f7;
+  --muted: #9aa4b2;
+  --accent: #c6f432;
+  --on-accent: #10140a;
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 17px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
+main {
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 96px);
+  max-width: 600px;
+  margin: 0 auto;
+}
+h1 { font-size: 2rem; margin: 8px 0 20px; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+p { color: var(--muted); line-height: 1.45; margin: 0 0 12px; }
+p:last-child { margin-bottom: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 14px; }
+button { font: inherit; cursor: pointer; touch-action: manipulation; }
+.primary {
+  width: 100%; min-height: 56px; border: 0; border-radius: 14px;
+  background: var(--accent); color: var(--on-accent); font-weight: 700;
+}
+.timer { font-size: 3rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; text-align: center; }
+.tabbar {
+  position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(5, 1fr);
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabbar button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  min-height: 60px; padding: 8px 0; border: 0; background: none; color: var(--muted); font-size: 0.65rem;
+}
+.tabbar button[aria-current='page'] { color: var(--accent); }
+.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.banner {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; background: var(--accent); color: var(--on-accent);
+}
+.banner button { border: 0; border-radius: 10px; padding: 8px 14px; background: var(--on-accent); color: var(--accent); }

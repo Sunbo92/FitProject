@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env*
+*.local
+# Sauvegardes exportées par l'app : données personnelles, jamais dans le dépôt
+*sauvegarde*.json
+*backup*.json
