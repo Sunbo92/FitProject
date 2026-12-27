@@ -20,6 +20,7 @@ describe('bibliothèque d’exercices', () => {
     for (const id of exercise.substitutes) {
       expect(id).not.toBe(exercise.id)
       expect(EXERCISE_BY_ID.has(id), id).toBe(true)
+      expect(EXERCISE_BY_ID.get(id)!.spotter, `${id} demande un pareur`).toBeUndefined()
     }
   })
 

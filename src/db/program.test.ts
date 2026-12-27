@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
-import { createProgram, loadPlan, postponeSession, restoreDates, saveProfile } from './program'
+import { createProgram, loadPlan, postponeSession, removeSpotterExercises, restoreDates, saveProfile } from './program'
 import { finishSession, startSession } from './workout'
 
 const MONDAY = '2001-01-01'
@@ -53,6 +53,21 @@ describe('programme enregistré', () => {
     await db.sessions.bulkAdd(Array.from({ length: 16 }, () => ({ ...done })))
     await createProgram(db, profile, '2001-03-01', '2001-03-01')
     expect((await loadPlan(db, '2001-03-01'))!.program.guided).toBe(false)
+  })
+
+  it('retire les exercices avec pareur d’un programme existant sans toucher au reste', async () => {
+    await saveProfile(db, profile, MONDAY)
+    const { program } = (await loadPlan(db, MONDAY))!
+    await db.plannedSessions.where('date').equals(MONDAY).modify({ status: 'done' })
+    const planned = await db.plannedSessions.toArray()
+    const old = structuredClone(program.templates)
+    old[0].exercises[1].exerciseId = 'developpe-couche-halteres'
+    await db.programs.update(program.id, { templates: old })
+
+    await removeSpotterExercises(db)
+    expect(await db.programs.toArray()).toEqual([program])
+    expect(await db.plannedSessions.toArray()).toEqual(planned)
+    expect(await db.profile.get(1)).toEqual(profile)
   })
 })
 

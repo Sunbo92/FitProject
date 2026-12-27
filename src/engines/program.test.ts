@@ -36,6 +36,7 @@ function problems(template: SessionTemplate, settings: TrainingSettings): string
   if (new Set(exercises).size !== exercises.length) found.push('doublon')
   for (const e of exercises) {
     if (e.contraindications.some((c) => settings.constraints.includes(c))) found.push(`contre-indiqué : ${e.id}`)
+    if (e.spotter) found.push(`pareur : ${e.id}`)
     if (e.equipment !== 'poids-du-corps' && !settings.equipment.includes(e.equipment)) found.push(`matériel : ${e.id}`)
   }
   if (template.estimatedMinutes > settings.sessionMinutes) found.push(`${template.estimatedMinutes} min`)
