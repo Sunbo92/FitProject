@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
 import type { Program as GeneratedProgram } from '../engines/program'
 import type { Workout } from '../engines/workout'
@@ -17,7 +18,15 @@ export interface PlannedSession {
 }
 export interface Session extends Workout { id: number }
 export interface Measure { id: number; date: string; weightKg?: number }
-export interface WeeklyMenu { id: number; weekStart: string }
+export interface WeeklyMenu extends Menu {
+  id: number
+  /** Premier jour du menu (pas forcément un lundi). */
+  weekStart: string
+  /** Quantité déjà achetée par ingrédient : les cases cochées de la liste de courses. */
+  bought: Record<string, number>
+}
+/** Ingrédient déclaré en stock, retiré des listes de courses jusqu'à nouvel ordre. */
+export interface PantryItem { id: string }
 
 // Jeu : le niveau n'est pas stocké, il se calcule depuis le journal d'XP.
 export interface XpEntry { id: number; date: string; source: 'session' | 'quest'; refId: number; amount: number }
@@ -31,6 +40,7 @@ export class AppDatabase extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   measures!: EntityTable<Measure, 'id'>
   weeklyMenus!: EntityTable<WeeklyMenu, 'id'>
+  pantry!: EntityTable<PantryItem, 'id'>
   xpLog!: EntityTable<XpEntry, 'id'>
   quests!: EntityTable<Quest, 'id'>
   achievements!: EntityTable<Achievement, 'id'>
@@ -48,6 +58,7 @@ export class AppDatabase extends Dexie {
       quests: '++id, type, period, status',
       achievements: 'id, date',
     })
+    this.version(2).stores({ pantry: 'id' })
   }
 }
 
