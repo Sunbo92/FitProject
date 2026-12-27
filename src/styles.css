@@ -268,7 +268,7 @@ a.secondary { display: flex; align-items: center; justify-content: center; text-
 .pirate .brim { stroke: var(--gold); stroke-width: 6; }
 .pirate .emblem { stroke: #fff; stroke-width: 6; }
 .mascot { display: block; height: 150px; margin: 0 auto 10px; }
-.rested { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; }
+.rested:has(.mascot) { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; }
 .rested .mascot { grid-area: 1 / 2 / span 2; height: 104px; margin: 0; }
 .poster p { margin: 0; font-size: 0.9rem; color: var(--ink); }
 .poster .poster-rank { margin-top: 8px; font-family: var(--display); font-size: 2rem; line-height: 1.1; }
@@ -369,7 +369,7 @@ a.secondary { display: flex; align-items: center; justify-content: center; text-
 .rest-fill { position: absolute; inset: 0; background: #1f93cc; transform-origin: left; transition: transform 1s linear; }
 .rest-row { position: relative; display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
 .rest-row strong { font-family: var(--display); letter-spacing: 0.04em; font-size: 2.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.rest-row button { min-height: 48px; padding: 0 11px; border: 2.5px solid var(--ink); border-radius: 13px; background: var(--paper); color: var(--ink); font-size: 0.9rem; font-weight: 600; }
+.rest-row button { min-height: 48px; padding: 0 11px; border: 2.5px solid var(--ink); border-radius: 13px; background: var(--paper); color: var(--ink); font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
 .rest.over { min-height: 76px; background: repeating-conic-gradient(from 0deg at 50% 50%, #ffd85e 0 10deg, var(--gold) 10deg 20deg); color: var(--ink); animation: ring 0.5s ease-in-out 6; }
 .rest.over strong { display: block; font-family: var(--display); font-size: 1.8rem; line-height: 1.1; }
 .rest.over span { font-size: 0.9rem; }
