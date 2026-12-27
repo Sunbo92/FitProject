@@ -9,6 +9,11 @@ export interface Session { id: number; date: string }
 export interface Measure { id: number; date: string }
 export interface WeeklyMenu { id: number; weekStart: string }
 
+// Jeu : le niveau n'est pas stocké, il se calcule depuis le journal d'XP.
+export interface XpEntry { id: number; date: string; source: 'session' | 'quest'; refId: number; amount: number }
+export interface Quest { id: number; type: string; target: number; period: string; status: 'active' | 'done' | 'expired' }
+export interface Achievement { id: string; date: string }
+
 export class AppDatabase extends Dexie {
   profile!: EntityTable<Profile, 'id'>
   programs!: EntityTable<Program, 'id'>
@@ -16,6 +21,9 @@ export class AppDatabase extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   measures!: EntityTable<Measure, 'id'>
   weeklyMenus!: EntityTable<WeeklyMenu, 'id'>
+  xpLog!: EntityTable<XpEntry, 'id'>
+  quests!: EntityTable<Quest, 'id'>
+  achievements!: EntityTable<Achievement, 'id'>
 
   constructor(name = 'fitcoach') {
     super(name)
@@ -26,6 +34,9 @@ export class AppDatabase extends Dexie {
       sessions: '++id, date',
       measures: '++id, date',
       weeklyMenus: '++id, weekStart',
+      xpLog: '++id, date, [source+refId]',
+      quests: '++id, type, period, status',
+      achievements: 'id, date',
     })
   }
 }

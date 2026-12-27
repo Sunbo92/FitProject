@@ -1,0 +1,50 @@
+// Briques visuelles du jeu. Affichage seul : les règles (XP, niveaux, quêtes) sont dans src/engines.
+
+export function LevelBadge({ level }: { level: number }) {
+  return (
+    <span className="level" aria-label={`Niveau ${level}`}>
+      <small>NIV.</small>
+      {level}
+    </span>
+  )
+}
+
+export function XpBar({ value, max, label = 'XP' }: { value: number; max: number; label?: string }) {
+  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0
+  return (
+    <div className="xp">
+      <div className="xp-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+        <div style={{ width: `${ratio * 100}%` }} />
+      </div>
+      <span>
+        {value} / {max} {label}
+      </span>
+    </div>
+  )
+}
+
+export function QuestCard({ title, reward, value, target }: { title: string; reward: number; value: number; target: number }) {
+  return (
+    <section className={value >= target ? 'card quest done' : 'card quest'}>
+      <div className="quest-head">
+        <h2>{title}</h2>
+        <span className="reward">+{reward} XP</span>
+      </div>
+      <XpBar value={value} max={target} label="fait" />
+    </section>
+  )
+}
+
+export function AchievementCard({ title, description, unlocked }: { title: string; description: string; unlocked: boolean }) {
+  return (
+    <section className={unlocked ? 'card achievement' : 'card achievement locked'}>
+      <span className="medal" aria-hidden="true">
+        {unlocked ? '★' : '?'}
+      </span>
+      <div>
+        <h2>{title}</h2>
+        <p>{description}</p>
+      </div>
+    </section>
+  )
+}
