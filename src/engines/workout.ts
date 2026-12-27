@@ -131,6 +131,17 @@ export function undoSet(workout: Workout, index: number): Workout {
   return next
 }
 
+/** Exercice qui porte la dernière série validée, ou null s'il n'y en a aucune. */
+export function lastSetIndex({ exercises }: Workout): number | null {
+  let found: number | null = null
+  let latest = -Infinity
+  exercises.forEach((entry, i) => {
+    const at = entry.done.at(-1)?.at
+    if (at !== undefined && at >= latest) [found, latest] = [i, at]
+  })
+  return found
+}
+
 const setCount = (workout: Workout) => workout.exercises.reduce((total, e) => total + e.done.length, 0)
 
 /** Revient à l'état d'avant le dernier geste. Le repos en cours reste si aucune série n'est retirée. */

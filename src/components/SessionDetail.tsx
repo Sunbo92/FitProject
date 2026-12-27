@@ -7,8 +7,9 @@ import { formatDuration } from '../engines/clock'
 import { toIsoDate } from '../engines/dates'
 import { CONSTRAINTS } from '../engines/exercises'
 import { formatKg, prescribe } from '../engines/progression'
-import { describeSets, isBossSession, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
+import { describeSets, fitSession, isBossSession, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
 import { deloadSets, isAssisted } from '../engines/workout'
+import { DurationChoice } from './DurationChoice'
 import { ExerciseSheet } from './ExerciseSheet'
 import { MuscleMap } from './MuscleMap'
 import { Card, Screen } from './Screen'
@@ -22,8 +23,11 @@ export function SessionDetail({ template, onBack, onStart }: {
   // Fiches ouvertes à la suite, comme dans la bibliothèque.
   const [opened, setOpened] = useState<string[]>([])
   const current = opened.length > 0 ? EXERCISE_BY_ID.get(opened[opened.length - 1]) : undefined
-  const { cardio } = template
+  const [minutes, setMinutes] = useState<number>()
   const plan = usePlan()
+  const full = plan?.profile.sessionMinutes ?? 0
+  const short = minutes !== undefined && minutes < full ? fitSession(template, minutes, EXERCISE_BY_ID) : template
+  const { cardio } = short
   const sessions = useLiveQuery(() => finishedSessions(db))
   const loads = useLiveQuery(() => db.loads.toArray())
   // La séance démarrée sera la prochaine prévue avec ce contenu.
@@ -48,13 +52,14 @@ export function SessionDetail({ template, onBack, onStart }: {
   }
   return (
     <Screen title={template.name}>
-      <p>Environ {template.estimatedMinutes} minutes, échauffement compris. Touche un exercice pour voir sa fiche.</p>
+      <p>Environ {short.estimatedMinutes} minutes, échauffement compris. Touche un exercice pour voir sa fiche.</p>
+      <DurationChoice full={full} value={minutes ?? full} onChange={setMinutes} />
       {boss && <p className="target">Boss de fin de bloc : charges normales, et un record à battre pour gagner. Le geste reste propre.</p>}
       {deload && <p className="target">Semaine allégée : une série de moins et des charges plus légères, pour récupérer.</p>}
       <Card title="Échauffement">
         <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>
       </Card>
-      {template.exercises.map((base, index) => {
+      {short.exercises.map((base, index) => {
         const item = deload ? { ...base, sets: deloadSets(base.sets) } : base
         const goal = goalOf(item)
         const exercise = EXERCISE_BY_ID.get(item.exerciseId)!
@@ -94,7 +99,7 @@ export function SessionDetail({ template, onBack, onStart }: {
           <button type="button" className="secondary" onClick={onBack}>
             Retour
           </button>
-          <button type="button" className="primary" onClick={() => onStart(template, false)}>
+          <button type="button" className="primary" onClick={() => onStart(short, false)}>
             Commencer la séance
           </button>
         </div>

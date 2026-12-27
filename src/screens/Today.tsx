@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { BackupReminder, RestoreBackup } from '../components/Backup'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { DurationChoice } from '../components/DurationChoice'
 import { PlayerBar } from '../components/game'
 import { Celebration, CoachCard, QuestBoard, WeekReportCard } from '../components/Motivation'
 import { PostponeNotice, usePostpone } from '../components/postpone'
@@ -21,7 +22,7 @@ import { activeSession, discardSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { isKnown, loadedExercises, needsCalibration } from '../engines/loads'
 import type { Dinner } from '../engines/menu'
-import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
+import { fitSession, isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 /** Séance 0, proposée tant que la plupart des charges sont inconnues. */
@@ -53,6 +54,7 @@ function NextSession({ plan, second, onOpen, onStart }: {
   const [next] = plan.upcoming
   const [missed] = plan.missed
   const postpone = usePostpone()
+  const [minutes, setMinutes] = useState<number>()
   const current = missed ?? next
   if (!current) {
     return (
@@ -64,13 +66,15 @@ function NextSession({ plan, second, onOpen, onStart }: {
   const template = plan.program.templates.find((item) => item.key === current.templateKey)!
   const boss = isBossSession(current, [...plan.missed, ...plan.upcoming])
   const isToday = current.date === toIsoDate(new Date())
+  const full = plan.profile.sessionMinutes
+  const short = minutes !== undefined && minutes < full ? fitSession(template, minutes, EXERCISE_BY_ID) : template
   return (
     <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'} className={second ? undefined : boss ? 'mission guarded' : 'mission'}>
       <p className="mission-name">{template.name}</p>
       <p className="facts">
         {!isToday && <span className="date">{formatDate(current.date)}</span>}
-        <span>{template.exercises.length} exercices</span>
-        <span>{template.estimatedMinutes} min</span>
+        <span>{short.exercises.length} exercices</span>
+        <span>{short.estimatedMinutes} min</span>
       </p>
       {boss ? (
         <p>Boss de fin de bloc : tente de battre un record.</p>
@@ -78,7 +82,8 @@ function NextSession({ plan, second, onOpen, onStart }: {
         isDeloadWeek(current.week) && <p>Semaine allégée : tu récupères.</p>
       )}
       {missed && <p>Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.</p>}
-      <button type="button" className={second ? 'secondary' : 'primary spaced'} onClick={() => onStart(template, false)}>
+      <DurationChoice full={full} value={minutes ?? full} onChange={setMinutes} />
+      <button type="button" className={second ? 'secondary' : 'primary spaced'} onClick={() => onStart(short, false)}>
         Commencer la séance
       </button>
       <div className="split even">

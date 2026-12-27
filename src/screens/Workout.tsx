@@ -35,6 +35,7 @@ import {
   exerciseHistory,
   isAssisted,
   isExerciseOver,
+  lastSetIndex,
   lastSettings,
   logSet,
   nextExercise,
@@ -595,11 +596,15 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose, on
     if (undoable) setPast((steps) => [...steps, { workout: session, index }])
     void updateSession(db, session.id, update)
   }
+  // Après une pause ou une fermeture de l'app, les gestes sont oubliés : on retire la dernière série.
   const goBack = () => {
-    const step = past.at(-1)!
+    const step = past.at(-1)
+    const at = step ? step.index : lastSetIndex(session)!
     setPast(past.slice(0, -1))
-    void updateSession(db, session.id, (current) => stepBack(current, step.workout))
-    setIndex(step.index)
+    void updateSession(db, session.id, (current) =>
+      stepBack(current, step ? step.workout : undoSet(current, at!)),
+    )
+    setIndex(at)
     setView('auto')
   }
   const goNext = () => {
@@ -695,7 +700,7 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose, on
     <header className="workout-head">
       <span className="head-start">
         <button type="button" onClick={() => setView('quit')}>Quitter</button>
-        {past.length > 0 && (
+        {(past.length > 0 || done > 0) && (
           <button type="button" aria-label="Revenir en arrière" onClick={goBack}>↶ Retour</button>
         )}
       </span>

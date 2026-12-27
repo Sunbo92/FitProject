@@ -265,6 +265,38 @@ function buildTemplate(
   }
 }
 
+/** Cardio gardé au plus quand la séance est raccourcie. */
+const shortCardio = (minutes: number) => (minutes <= 30 ? 5 : 10)
+
+/**
+ * Raccourcit une séance pour le temps disponible aujourd'hui. Les mouvements complets
+ * sont gardés le plus longtemps possible : on retire d'abord les exercices d'isolation
+ * (en partant de la fin), puis des séries, puis le cardio, puis les derniers exercices.
+ */
+export function fitSession(template: SessionTemplate, minutes: number, library: Map<string, Exercise>): SessionTemplate {
+  if (template.estimatedMinutes <= minutes) return template
+  const exercises = [...template.exercises]
+  let cardio = Math.min(template.cardio?.minutes ?? 0, shortCardio(minutes))
+  const over = () => estimateMinutes(exercises, cardio) > minutes
+
+  for (let i = exercises.length - 1; i >= 0 && over() && exercises.length > 2; i--) {
+    if (!library.get(exercises[i].exerciseId)!.compound) exercises.splice(i, 1)
+  }
+  for (let i = exercises.length - 1; i >= 0 && over(); i--) {
+    exercises[i] = { ...exercises[i], sets: Math.min(exercises[i].sets, 2) }
+  }
+  if (over()) cardio = 0
+  while (over() && exercises.length > 2) exercises.pop()
+
+  const { cardio: planned, ...rest } = template
+  return {
+    ...rest,
+    exercises,
+    ...(planned && cardio > 0 && { cardio: { ...planned, minutes: cardio } }),
+    estimatedMinutes: estimateMinutes(exercises, cardio),
+  }
+}
+
 /** Programme de 8 semaines : corps entier A/B jusqu'à 3 séances, haut/bas à partir de 4. */
 export function generateProgram(
   settings: TrainingSettings,

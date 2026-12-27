@@ -4,7 +4,7 @@ import { weekday } from './dates'
 import type { Constraint, Equipment } from './exercises'
 import { canTrainWith, GOALS, GYM_EQUIPMENT, SESSION_MINUTES, type Goal, type TrainingSettings } from './profile'
 import {
-  describeSets, estimateMinutes, generateCalendar, generateProgram, isGuidedPhase, lacksRest, slotReason,
+  describeSets, estimateMinutes, fitSession, generateCalendar, generateProgram, isGuidedPhase, lacksRest, slotReason,
   type SessionTemplate,
 } from './program'
 
@@ -152,5 +152,27 @@ describe('calendrier', () => {
     expect(lacksRest([0, 1, 4])).toBe(true)
     expect(lacksRest([0, 6])).toBe(true)
     expect(lacksRest([0, 1, 3, 4])).toBe(false)
+  })
+})
+
+describe('séance raccourcie', () => {
+  const settings = {
+    goal: 'perte' as const, trainingDays: [0, 3], sessionMinutes: 60 as const,
+    equipment: ['machine' as const, 'cardio' as const, 'poulie' as const, 'halteres' as const], constraints: [],
+  }
+  const { templates } = generateProgram(settings, EXERCISE_BY_ID, '2001-01-01')
+  const compounds = (t: (typeof templates)[number]) => t.exercises.filter((e) => EXERCISE_BY_ID.get(e.exerciseId)!.compound)
+
+  it('tient dans le temps choisi, en retirant d’abord l’isolation', () => {
+    for (const template of templates) {
+      for (const minutes of [30, 45]) {
+        const short = fitSession(template, minutes, EXERCISE_BY_ID)
+        expect(short.estimatedMinutes).toBeLessThanOrEqual(minutes)
+        expect(short.exercises.length).toBeGreaterThanOrEqual(2)
+      }
+      const medium = fitSession(template, 45, EXERCISE_BY_ID)
+      expect(compounds(medium)).toEqual(compounds(template))
+      expect(fitSession(template, 60, EXERCISE_BY_ID)).toBe(template)
+    }
   })
 })

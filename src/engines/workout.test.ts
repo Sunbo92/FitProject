@@ -4,6 +4,7 @@ import { generateProgram } from './program'
 import {
   durationSeconds,
   lastSettings,
+  lastSetIndex,
   logSet,
   nextExercise,
   replaceExercise,
@@ -50,6 +51,14 @@ describe('séance', () => {
     expect(stepBack(one, start)).toEqual({ ...start, undos: 1 })
     const skipped = { ...one, exercises: one.exercises.map((e, i) => (i === 1 ? { ...e, skipped: true } : e)) }
     expect(stepBack(skipped, one)).toEqual({ ...one, undos: 1 })
+  })
+
+  it('retrouve la dernière série validée, quel que soit l’ordre des exercices', () => {
+    const start = startWorkout(template, '2001-01-01', 0, true)
+    expect(lastSetIndex(start)).toBeNull()
+    const workout = logSet(logSet(start, 1, set(20, 10, 1000)), 0, set(20, 10, 2000))
+    expect(lastSetIndex(workout)).toBe(0)
+    expect(lastSetIndex(undoSet(workout, 0))).toBe(1)
   })
 
   it('passe à l’exercice suivant puis revient à ceux laissés de côté', () => {
