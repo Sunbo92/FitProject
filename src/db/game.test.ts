@@ -53,6 +53,17 @@ async function train(today: string) {
 }
 
 describe('quêtes enregistrées', () => {
+  it('ne demandent pas de faire mieux au retour d’une longue absence', async () => {
+    await saveProfile(db, profile, MONDAY)
+    await train(MONDAY)
+    await train('2001-01-03')
+    await syncQuests(db, '2001-01-08')
+    await syncQuests(db, '2001-02-05')
+    const types = async (period: string) => (await db.quests.where('period').equals(period).toArray()).map((q) => q.type)
+    expect(await types('2001-01-08')).toContain('mieux')
+    expect(await types('2001-02-05')).not.toContain('mieux')
+  })
+
   it('se créent une seule fois par semaine, même en cas d’appels simultanés', async () => {
     await syncQuests(db, MONDAY)
     expect(await db.quests.count()).toBe(0)

@@ -13,12 +13,14 @@ import { useWakeLock } from '../components/useWakeLock'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db, type Session } from '../db/db'
 import { markCelebrated } from '../db/game'
-import { loadPlan, PROFILE_ID } from '../db/program'
+import { loadPlan } from '../db/program'
+import { latestWeight } from '../db/tracking'
 import { discardSession, finishedSessions, finishSession, updateSession } from '../db/workout'
 import { elapsedSeconds, formatDuration } from '../engines/clock'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { EQUIPMENT, type Exercise } from '../engines/exercises'
 import { describeSets, WARMUP_MINUTES } from '../engines/program'
+import { sessionAfter } from '../engines/schedule'
 import { XP, type GameData } from '../engines/game'
 import { calibrationReason, hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
 import { formatKg, nextIncreases, prescribe, rateLastSet, suggestSet, type Target } from '../engines/progression'
@@ -468,10 +470,12 @@ function Finish({ session, previous, gameData, onBack, onClose }: {
   const summary = summarize(session, previous, now)
   const rewards = useMemo(() => gameData && sessionRewards(gameData, session, now), [gameData, session, now])
   const next = useLiveQuery(async () => {
-    const plan = await loadPlan(db, toIsoDate(new Date()))
-    const planned = plan?.upcoming.find((s) => s.id !== session.plannedSessionId)
-    return planned && { date: planned.date, name: plan!.program.templates.find((t) => t.key === planned.templateKey)!.name }
-  }, [session.plannedSessionId])
+    const plan = await loadPlan(db, session.date)
+    const planned = plan && sessionAfter([...plan.missed, ...plan.upcoming], session, plan.profile.trainingDays)
+    if (!planned) return undefined
+    const { name } = plan.program.templates.find((t) => t.key === planned.templateKey)!
+    return { date: planned.date, name, late: planned.date < session.date }
+  }, [session.date, session.plannedSessionId])
 
   return (
     <Screen title="Séance terminée">
@@ -504,7 +508,7 @@ function Finish({ session, previous, gameData, onBack, onClose }: {
       <Stepper label="Calories de la montre (facultatif)" value={calories} step={10} onChange={setCalories} />
       {next && (
         <p className="sentence">
-          Prochaine séance : {formatDate(next.date)}, {next.name}.
+          {next.late ? `Encore à rattraper : ${next.name}.` : `Prochaine séance : ${formatDate(next.date)}, ${next.name}.`}
         </p>
       )}
       <div className="dock">
@@ -599,18 +603,21 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
   }
   if (view === 'replace' && index !== null && entry) {
     return (
-      <Replace
-        session={session}
-        index={index}
-        onBack={() => setView('auto')}
-        onPick={(exercise) => {
-          const before = EXERCISE_BY_ID.get(entry.exerciseId)!.measure
-          change((workout) => replaceExercise(workout, index, exercise, before))
-          // Les séries faites restent sur l'ancien exercice, placé juste avant le nouveau.
-          if (entry.done.length > 0) setIndex(index + 1)
-          setView('auto')
-        }}
-      />
+      <>
+        {rest}
+        <Replace
+          session={session}
+          index={index}
+          onBack={() => setView('auto')}
+          onPick={(exercise) => {
+            const before = EXERCISE_BY_ID.get(entry.exerciseId)!.measure
+            change((workout) => replaceExercise(workout, index, exercise, before))
+            // Les séries faites restent sur l'ancien exercice, placé juste avant le nouveau.
+            if (entry.done.length > 0) setIndex(index + 1)
+            setView('auto')
+          }}
+        />
+      </>
     )
   }
   if (view === 'finish') return <Finish session={session} previous={previous} gameData={gameData} onBack={() => setView('list')} onClose={onClose} />
@@ -757,9 +764,9 @@ export function Workout({ gameData, onClose }: { gameData?: GameData; onClose: (
     return {
       session: last && last.endedAt === undefined ? last : null,
       previous: await finishedSessions(db),
-      profile: await db.profile.get(PROFILE_ID),
+      bodyWeightKg: await latestWeight(db),
     }
   })
   if (!data?.session) return null
-  return <Running session={data.session} previous={data.previous} gameData={gameData} bodyWeightKg={data.profile?.weightKg} onClose={onClose} />
+  return <Running session={data.session} previous={data.previous} gameData={gameData} bodyWeightKg={data.bodyWeightKg} onClose={onClose} />
 }

@@ -54,7 +54,8 @@ export interface QuestSituation {
   period: string
   /** Séances prévues cette semaine qui restent à faire, dans l'ordre. */
   remaining: SessionTemplate[]
-  deload: boolean
+  /** Charges volontairement plus légères : semaine allégée ou reprise après une absence. */
+  lighter: boolean
   /** Exercices déjà pratiqués. */
   trained: ReadonlySet<string>
   menu: 'none' | 'shopping' | 'ready'
@@ -65,14 +66,14 @@ export interface QuestSituation {
 const WEEK_MS = 7 * 86_400_000
 
 /** Deux quêtes secondaires, toujours les mêmes pour une situation et une semaine données. */
-export function secondaryQuests({ period, remaining, deload, trained, menu, waistDue }: QuestSituation): QuestInfo[] {
+export function secondaryQuests({ period, remaining, lighter, trained, menu, waistDue }: QuestSituation): QuestInfo[] {
   const week = Math.floor(Date.parse(period) / WEEK_MS)
   const base = { target: 1, period, status: 'active' } as const
   const known = [...new Set(remaining.flatMap((t) => t.exercises.map((e) => e.exerciseId)))].filter((id) => trained.has(id))
   const cardio = remaining.reduce((total, t) => total + (t.cardio?.minutes ?? 0), 0)
 
-  // En semaine allégée, on ne demande pas de faire mieux.
-  const first: QuestInfo[] = known.length > 0 && !deload ? [{ ...base, type: 'mieux', exerciseId: known[week % known.length] }] : []
+  // Quand les charges baissent exprès, on ne demande pas de faire mieux.
+  const first: QuestInfo[] = known.length > 0 && !lighter ? [{ ...base, type: 'mieux', exerciseId: known[week % known.length] }] : []
   const others: QuestInfo[] = [
     ...(menu === 'none' ? [{ ...base, type: 'menu' as const }] : []),
     ...(menu === 'shopping' ? [{ ...base, type: 'courses' as const }] : []),

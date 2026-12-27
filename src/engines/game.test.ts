@@ -102,7 +102,7 @@ describe('série de semaines', () => {
 })
 
 describe('quêtes', () => {
-  const situation = { period: MONDAY, remaining: [], deload: false, trained: new Set<string>(), menu: 'ready' as const, waistDue: false }
+  const situation = { period: MONDAY, remaining: [], lighter: false, trained: new Set<string>(), menu: 'ready' as const, waistDue: false }
   const template = {
     key: 'a', name: 'A', estimatedMinutes: 60, cardio: { exerciseId: 'tapis', minutes: 10 }, exercises: workout(MONDAY, 40).exercises,
   }
@@ -113,7 +113,7 @@ describe('quêtes', () => {
     const quests = secondaryQuests(all)
     expect(quests).toHaveLength(2)
     expect(quests[0]).toMatchObject({ type: 'mieux', exerciseId: 'presse-cuisses' })
-    expect(secondaryQuests({ ...all, deload: true }).map((q) => q.type)).not.toContain('mieux')
+    expect(secondaryQuests({ ...all, lighter: true }).map((q) => q.type)).not.toContain('mieux')
     expect(secondaryQuests({ ...situation, remaining: [template, template] })).toMatchObject([{ type: 'cardio', target: 20 }])
   })
 

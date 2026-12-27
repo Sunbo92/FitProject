@@ -9,7 +9,7 @@ import { isAssisted, performances, usesWeight, weightStep, type ExerciseLog, typ
 /** Baisse après stagnation, à la reprise et en semaine allégée. */
 const LIGHTER = 0.9
 const STALL_SESSIONS = 3
-const ABSENCE_DAYS = 14
+export const ABSENCE_DAYS = 14
 /** Répétitions manquantes sous la fourchette à partir desquelles la charge est jugée trop lourde. */
 const TOO_HEAVY_MARGIN = 2
 /** Pendant le calibrage, une série facile fait monter d'au moins 25 %. */

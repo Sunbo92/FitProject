@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db, type Session } from '../db/db'
 import { deleteSession } from '../db/tracking'
 import { formatDate } from '../engines/dates'
+import type { Week } from '../engines/game'
 import { attendance, formatNumber, formatSet, unitOf, weekStart } from '../engines/tracking'
 import { FEELINGS, summarize } from '../engines/workout'
 import { ConfirmButton } from './ConfirmButton'
@@ -10,26 +11,38 @@ import { Card } from './Screen'
 
 const facts = (session: Session) => {
   const { seconds, sets, volumeKg } = summarize(session, [], session.endedAt!)
-  return [`${Math.max(1, Math.round(seconds / 60))} min`, `${sets} séries`, ...(volumeKg ? [`${volumeKg} kg soulevés`] : [])].join(' · ')
+  return [`${Math.max(1, Math.round(seconds / 60))} min`, `${sets} séries`, ...(volumeKg ? [`${volumeKg.toLocaleString('fr-FR')} kg soulevés`] : [])].join(' · ')
 }
 
-function Attendance({ sessions, today, goal }: { sessions: Session[]; today: string; goal?: number }) {
-  const weeks = attendance(sessions, today)
+interface Props {
+  sessions: Session[]
+  today: string
+  /** Objectif de la semaine en cours. */
+  goal?: number
+  /** Semaines du jeu : chacune garde l'objectif qu'elle avait. */
+  weeks?: Week[]
+}
+
+function Attendance({ sessions, today, goal, weeks: played = [] }: Props) {
+  const weeks = attendance(sessions, today).map((week) => ({
+    ...week,
+    target: week.start === weekStart(today) ? goal : (played.find(({ start }) => start === week.start)?.target ?? goal),
+  }))
   const current = weeks.at(-1)?.done ?? 0
-  const top = Math.max(goal ?? 1, ...weeks.map((w) => w.done))
+  const top = Math.max(1, ...weeks.map((w) => Math.max(w.done, w.target ?? 0)))
   return (
     <Card title="Assiduité">
       <p>
         Cette semaine : <strong>{current}</strong>
-        {goal ? ` sur ${goal} séances prévues` : current > 1 ? ' séances' : ' séance'}.
+        {goal ? ` sur ${goal} ${goal > 1 ? 'séances prévues' : 'séance prévue'}` : current > 1 ? ' séances' : ' séance'}.
         {goal && current >= goal ? ' Objectif tenu ✓' : ''}
       </p>
       <ol className="weeks" aria-label="Séances par semaine">
-        {weeks.map(({ start, done }) => (
+        {weeks.map(({ start, done, target }) => (
           <li key={start} aria-label={`Semaine du ${formatDate(start)} : ${done}`}>
             <b>{done}</b>
             <div className="bar-track">
-              <div className={goal && done >= goal ? 'full' : undefined} style={{ height: `${(done / top) * 100}%` }} />
+              <div className={target && done >= target ? 'full' : undefined} style={{ height: `${(done / top) * 100}%` }} />
             </div>
             <small>{start === weekStart(today) ? 'auj.' : `${start.slice(8)}/${start.slice(5, 7)}`}</small>
           </li>
@@ -72,13 +85,17 @@ function Detail({ session, onBack }: { session: Session; onBack: () => void }) {
   )
 }
 
-export function SessionHistory({ sessions, today, goal }: { sessions: Session[]; today: string; goal?: number }) {
+export function SessionHistory(props: Props) {
+  const { sessions } = props
   const [openedId, setOpenedId] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [openedId])
   const opened = sessions.find((s) => s.id === openedId)
   if (opened) return <Detail session={opened} onBack={() => setOpenedId(null)} />
   return (
     <>
-      <Attendance sessions={sessions} today={today} goal={goal} />
+      <Attendance {...props} />
       {sessions.length === 0 && <p>Ta première séance terminée apparaîtra ici.</p>}
       {sessions.toSorted((a, b) => b.startedAt - a.startedAt).map((session) => (
         <button key={session.id} type="button" className="row" onClick={() => setOpenedId(session.id)}>

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
 import { createProgram, loadPlan, postponeSession, removeSpotterExercises, restoreDates, saveProfile } from './program'
+import { saveMeasure } from './tracking'
 import { finishSession, startSession } from './workout'
 
 const MONDAY = '2001-01-01'
@@ -34,6 +35,22 @@ describe('programme enregistré', () => {
     await saveProfile(db, { ...profile, weightKg: 69, food: { servings: 3, excluded: [] } }, MONDAY)
     expect(await db.programs.count()).toBe(1)
     expect(await db.measures.toArray()).toMatchObject([{ date: MONDAY, weightKg: 69 }])
+  })
+
+  it('reprend la dernière pesée, sans en inventer une quand le poids n’est pas modifié', async () => {
+    await saveProfile(db, profile, MONDAY)
+    await saveMeasure(db, '2001-01-03', { weightKg: 68 })
+    const current = (await loadPlan(db, '2001-01-05'))!.profile
+    expect(current.weightKg).toBe(68)
+    await saveProfile(db, { ...current, food: { servings: 2, excluded: [] } }, '2001-01-05')
+    expect(await db.measures.count()).toBe(2)
+  })
+
+  it('ne reprogramme pas une séance le jour où une autre est en cours', async () => {
+    await saveProfile(db, profile, MONDAY)
+    await startSession(db, (await loadPlan(db, MONDAY))!.program.templates[0], MONDAY, 1)
+    await createProgram(db, profile, MONDAY, MONDAY)
+    expect((await loadPlan(db, MONDAY))!.upcoming[0].date).toBe('2001-01-04')
   })
 
   it('remplace les séances à venir sans toucher aux séances passées ou faites', async () => {

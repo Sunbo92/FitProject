@@ -83,3 +83,13 @@ test('le week-end, prévoit la semaine suivante, puis celle d’après', async (
   await page.getByRole('button', { name: 'Refaire', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Refaire le menu' })).toBeVisible()
 })
+
+test('la semaine prochaine prévue en premier n’empêche pas de prévoir celle en cours', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-05T10:00:00'))
+  await answer(page)
+  await page.getByRole('button', { name: 'La semaine prochaine' }).click()
+  await page.getByRole('button', { name: 'Créer mon menu' }).click()
+  await page.getByRole('button', { name: 'Préparer aussi cette semaine' }).click()
+  await expect(page.getByText('Ce soir')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cette semaine' })).toHaveAttribute('aria-pressed', 'true')
+})

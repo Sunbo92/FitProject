@@ -73,11 +73,13 @@ function NextSession({ plan, onOpen, onStart }: {
 
 export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenProps) {
   const plan = usePlan()
+  const today = toIsoDate(new Date())
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
   const [dinner, setDinner] = useState<Dinner | null>(null)
   const active = useLiveQuery(() => activeSession(db))
   const doneToday = useLiveQuery(
-    () => db.sessions.where('date').equals(toIsoDate(new Date())).filter((s) => s.endedAt !== undefined).count(),
+    () => db.sessions.where('date').equals(today).filter((s) => s.endedAt !== undefined).count(),
+    [today],
   )
   if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   if (dinner) {

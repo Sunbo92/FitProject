@@ -15,6 +15,20 @@ export function shiftDates(dates: string[], trainingDays: number[], from: string
   })
 }
 
+/**
+ * Séance à annoncer quand on termine `done` : la prochaine à faire, à la date qu'elle aura une fois
+ * la séance enregistrée (celle prévue le même jour passe au jour choisi suivant).
+ */
+export function sessionAfter<T extends { id: number; date: string }>(
+  pending: T[],
+  done: { date: string; plannedSessionId?: number },
+  trainingDays: number[],
+): T | undefined {
+  const next = pending.find((session) => session.id !== done.plannedSessionId)
+  if (next?.date !== done.date || done.plannedSessionId === undefined) return next
+  return { ...next, date: shiftDates([next.date], trainingDays, addDays(done.date, 1))[0] }
+}
+
 /** Le mois « AAAA-MM » en semaines du lundi au dimanche ; `null` pour les cases hors du mois. */
 export function monthGrid(month: string): (string | null)[] {
   const first = `${month}-01`

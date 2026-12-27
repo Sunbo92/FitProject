@@ -1,6 +1,12 @@
 import type { BodyMeasures } from '../engines/tracking'
 import type { AppDatabase } from './db'
 
+/** Dernière pesée, qui fait foi partout ; sinon le poids du questionnaire. */
+export async function latestWeight(db: AppDatabase): Promise<number | undefined> {
+  const measure = await db.measures.orderBy('date').reverse().filter((m) => m.weightKg !== undefined).first()
+  return measure?.weightKg ?? (await db.profile.toCollection().first())?.weightKg
+}
+
 /** Enregistre les mesures du jour ; une seconde saisie complète ou corrige la première. */
 export async function saveMeasure(db: AppDatabase, date: string, values: BodyMeasures): Promise<void> {
   await db.transaction('rw', db.measures, async () => {

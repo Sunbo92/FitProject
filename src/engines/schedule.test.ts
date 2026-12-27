@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, buildIcs, monthGrid, shiftDates } from './schedule'
+import { addMonths, buildIcs, monthGrid, sessionAfter, shiftDates } from './schedule'
 
 // 2001-01-01 est un lundi.
 const DATES = ['2001-01-01', '2001-01-04', '2001-01-08', '2001-01-11']
@@ -15,6 +15,20 @@ describe('décalage des séances', () => {
 
   it('après une longue absence, repart des jours choisis', () => {
     expect(shiftDates(DATES, [0, 3], '2001-02-01')).toEqual(['2001-02-01', '2001-02-05', '2001-02-08', '2001-02-12'])
+  })
+})
+
+describe('séance suivante', () => {
+  const pending = [{ id: 1, date: '2001-01-01' }, { id: 2, date: '2001-01-04' }, { id: 3, date: '2001-01-08' }]
+
+  it('annonce la date réelle quand une séance est rattrapée le jour d’une autre', () => {
+    expect(sessionAfter(pending, { date: '2001-01-04', plannedSessionId: 1 }, [0, 3])).toEqual({ id: 2, date: '2001-01-08' })
+  })
+
+  it('sinon annonce la prochaine à faire telle quelle, manquée comprise', () => {
+    expect(sessionAfter(pending, { date: '2001-01-01', plannedSessionId: 1 }, [0, 3])).toEqual(pending[1])
+    expect(sessionAfter(pending, { date: '2001-01-04', plannedSessionId: 2 }, [0, 3])).toEqual(pending[0])
+    expect(sessionAfter([pending[0]], { date: '2001-01-01', plannedSessionId: 1 }, [0, 3])).toBeUndefined()
   })
 })
 

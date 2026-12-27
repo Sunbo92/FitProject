@@ -24,12 +24,12 @@ export interface CoachContext {
   why: string
   measures: Measures
   library: Map<string, Exercise>
-  /** Prochaine séance prévue. */
+  /** Prochaine séance à faire ; une séance manquée passe avant celles à venir. */
   next?: { date: string; name: string; deload: boolean; boss: boolean }
 }
 
 export type MessageKind =
-  | 'debut' | 'fait' | 'retour' | 'boss' | 'allegee' | 'jour' | 'record' | 'veille' | 'semaine' | 'palier' | 'comparaison' | 'repos'
+  | 'debut' | 'fait' | 'retour' | 'rattrapage' | 'boss' | 'allegee' | 'jour' | 'record' | 'veille' | 'semaine' | 'palier' | 'comparaison' | 'repos'
 
 export interface CoachMessage { kind: MessageKind; text: string }
 
@@ -95,6 +95,13 @@ export function coachMessage(context: CoachContext): CoachMessage {
       'retour',
       `Content de te revoir. Ton niveau et ton XP sont intacts. Une séance express de 20 minutes suffit pour relancer la machine.${reason}`,
       `On reprend. Rien n’est perdu, ni niveau ni XP. Aujourd’hui : 20 minutes en version express.${reason}`,
+    )
+  }
+  if (next && next.date < today) {
+    return say(
+      'rattrapage',
+      `Ta séance ${next.name} t’attend toujours. Fais-la aujourd’hui si tu peux, sinon reporte-la : le plan se décale avec toi.`,
+      `${next.name} reste à faire. Aujourd’hui, ou tu la reportes et le plan suit.`,
     )
   }
   if (isToday && next.boss) {

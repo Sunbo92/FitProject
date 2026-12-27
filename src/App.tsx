@@ -3,9 +3,9 @@ import { TabBar, type TabId } from './components/TabBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useGame } from './components/useGame'
 import { usePlan } from './components/usePlan'
+import { useToday } from './components/useToday'
 import { db } from './db/db'
 import { activeSession, startSession } from './db/workout'
-import { toIsoDate } from './engines/dates'
 import type { SessionTemplate } from './engines/program'
 import { Meals } from './screens/Meals'
 import { Profile } from './screens/Profile'
@@ -28,6 +28,7 @@ const SCREENS: Record<TabId, (props: ScreenProps) => React.JSX.Element> = {
 }
 
 export function App() {
+  const today = useToday()
   const [tab, setTab] = useState<TabId>('today')
   const [questionnaire, setQuestionnaire] = useState(false)
   const [workout, setWorkout] = useState(false)
@@ -42,7 +43,7 @@ export function App() {
   }, [])
 
   const start = async (template: SessionTemplate, express: boolean) => {
-    await startSession(db, template, toIsoDate(new Date()), Date.now(), express)
+    await startSession(db, template, today, Date.now(), express)
     setWorkout(true)
   }
 
@@ -86,7 +87,13 @@ export function App() {
           gameState={gameState}
         />
       </main>
-      <TabBar current={tab} onSelect={setTab} />
+      <TabBar
+        current={tab}
+        onSelect={(next) => {
+          setTab(next)
+          window.scrollTo(0, 0)
+        }}
+      />
     </>
   )
 }

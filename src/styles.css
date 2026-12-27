@@ -174,6 +174,7 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
   background: none; color: var(--accent); font-size: 0.8rem;
 }
 .secondary { margin-bottom: 14px; }
+.split .secondary, .card > .secondary:last-child { margin-bottom: 0; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .actions .secondary { margin: 0; }
 .aisle { margin: 20px 0; }

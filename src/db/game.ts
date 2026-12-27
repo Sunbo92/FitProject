@@ -1,9 +1,10 @@
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { MEAL_DATA } from '../data/meals'
-import { addDays } from '../engines/dates'
+import { addDays, daysBetween } from '../engines/dates'
 import type { GameData } from '../engines/game'
 import { shoppingList } from '../engines/menu'
 import { isDeloadWeek } from '../engines/program'
+import { ABSENCE_DAYS } from '../engines/progression'
 import { secondaryQuests, type QuestInfo } from '../engines/quests'
 import { trainedExercises, weekStart } from '../engines/tracking'
 import type { AppDatabase } from './db'
@@ -74,13 +75,15 @@ export async function syncQuests(db: AppDatabase, today: string): Promise<void> 
     if (target === 0) return
 
     const templates = remaining.flatMap((s) => program.templates.find((t) => t.key === s.templateKey) ?? [])
+    const last = sessions.map((s) => s.date).sort().at(-1)
+    const comeback = last !== undefined && remaining.length > 0 && daysBetween(last, remaining[0].date) > ABSENCE_DAYS
     const waist = (await db.measures.filter((m) => m.waistCm !== undefined).toArray()).map((m) => m.date)
     const rows: QuestInfo[] = [
       { type: 'semaine', target, period, status: 'active', programId: program.id },
       ...secondaryQuests({
         period,
         remaining: templates,
-        deload: remaining.some((s) => isDeloadWeek(s.week)),
+        lighter: comeback || remaining.some((s) => isDeloadWeek(s.week)),
         trained: new Set(trainedExercises(sessions)),
         menu,
         waistDue: !waist.some((date) => date > addDays(today, -WAIST_DAYS)),

@@ -8,5 +8,7 @@
 - XP, niveau et succès se calculent depuis les séances, mesures et quêtes (`src/engines/game.ts`) : ne jamais les stocker. `xpLog` reste vide.
 - La sauvegarde (export/import) doit inclure toutes les tables Dexie, dont `quests` et `achievements`. Une `version()` qui convertit des données doit aussi convertir les fichiers importés plus anciens (`src/db/backup.ts`).
 - Les chronos se calculent depuis l'heure de départ (iOS met la page en veille).
+- iOS garde l'app ouverte plusieurs jours : le jour courant se suit dans `App` (`useToday`) ; un `useLiveQuery` qui dépend de la date la met dans ses dépendances.
+- Le poids actuel vient de `latestWeight` (`src/db/tracking.ts`), jamais directement de `profile.weightKg`.
 - Tout fonctionne hors ligne : pas de ressource distante.
 - Avant de livrer : `npm test && npm run build && npm run e2e`.

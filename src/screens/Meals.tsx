@@ -42,6 +42,9 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
     if (target) setSelected(await createMenu(db, monday, today, { target, excluded: food.excluded, seed: Date.now() }))
   }
 
+  // Menu de la semaine prochaine créé en premier : celle en cours reste possible.
+  const missesThisWeek = !weekOver && menu !== undefined && menu.weekStart > thisMonday
+
   const views = <Choices label="Partie des repas" options={VIEWS} selected={[view]} onToggle={setView} />
   const weeks = menus.length > 1 && (
     <Choices
@@ -114,8 +117,8 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
       footer={
         <>
           {menus.length === 1 && (
-            <button type="button" className="secondary" onClick={() => void create(addDays(menu.weekStart, 7))}>
-              Préparer la semaine suivante
+            <button type="button" className="secondary" onClick={() => void create(missesThisWeek ? thisMonday : addDays(menu.weekStart, 7))}>
+              {missesThisWeek ? 'Préparer aussi cette semaine' : 'Préparer la semaine suivante'}
             </button>
           )}
           {needsCard}

@@ -40,7 +40,9 @@ export function Celebration({ state: { data, game, celebrated } }: { state: Game
 }
 
 export function CoachCard({ state: { data, game }, plan }: { state: GameState; plan: CurrentPlan }) {
-  const [next] = plan.upcoming
+  // La même séance que celle proposée sur Aujourd'hui.
+  const pending = [...plan.missed, ...plan.upcoming]
+  const [next] = pending
   const template = next && plan.program.templates.find((t) => t.key === next.templateKey)
   const message = coachMessage({
     today: data.today,
@@ -51,7 +53,7 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
     measures: data.measures,
     library: data.library,
     ...(template && {
-      next: { date: next.date, name: template.name, deload: isDeloadWeek(next.week), boss: isBossSession(next, plan.upcoming) },
+      next: { date: next.date, name: template.name, deload: isDeloadWeek(next.week), boss: isBossSession(next, pending) },
     }),
   })
   return (

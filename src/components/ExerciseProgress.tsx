@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import type { Session } from '../db/db'
 import { formatDate } from '../engines/dates'
@@ -10,6 +10,9 @@ const TITLES = { kg: 'Charge par séance', aide: 'Aide par séance (moins = mieu
 
 export function ExerciseProgress({ sessions }: { sessions: Session[] }) {
   const [openedId, setOpenedId] = useState<string | null>(null)
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [openedId])
   const summaries = trainedExercises(sessions).map((id) => {
     const exercise = EXERCISE_BY_ID.get(id)!
     const unit = unitOf(exercise)
