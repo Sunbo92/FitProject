@@ -3,6 +3,7 @@ import { EXERCISE_BY_ID } from '../data/exercises'
 import { generateProgram } from './program'
 import {
   durationSeconds,
+  lastSettings,
   logSet,
   nextExercise,
   replaceExercise,
@@ -57,6 +58,17 @@ describe('séance', () => {
     const half = replaceExercise(logSet(started, 0, set(20, 10)), 0, other, 'reps')
     expect(half.exercises[0]).toMatchObject({ exerciseId: started.exercises[0].exerciseId, sets: 1 })
     expect(half.exercises[1]).toMatchObject({ exerciseId: 'goblet-squat', sets: 2, done: [] })
+  })
+
+  it('retrouve les derniers réglages notés, même effacés', () => {
+    const workout = startWorkout(template, '2001-01-01', 0, true)
+    const { exerciseId } = workout.exercises[0]
+    const noted = (startedAt: number, settings?: string) => ({
+      ...workout, startedAt, exercises: [{ ...workout.exercises[0], settings }],
+    })
+    expect(lastSettings([], exerciseId)).toBe('')
+    expect(lastSettings([noted(1, 'siège 3'), noted(2, 'siège 4'), noted(3)], exerciseId)).toBe('siège 4')
+    expect(lastSettings([noted(2, 'siège 4'), noted(4, '')], exerciseId)).toBe('')
   })
 
   it('signale records et progrès, jamais la première fois', () => {

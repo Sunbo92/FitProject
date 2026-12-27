@@ -141,10 +141,10 @@ export function prescribe(
       ...(loaded && { weightKg: startingLoad(exercise, context.bodyWeightKg) }),
       reps: each(() => min),
       message: !loaded
-        ? `Première fois : vise ${min} ${unit} bien faites, sans forcer.`
+        ? `Première fois : le but est de bien faire le geste, sans forcer.`
         : assisted
-          ? `Première fois : on cherche ton niveau. Commence avec beaucoup d’aide, fais ${min} répétitions, puis dis-moi comment c’était.`
-          : `Première fois : on cherche ta charge. Commence très léger (ou au premier cran), fais ${min} répétitions, puis dis-moi comment c’était.`,
+          ? `Première fois : on cherche ton niveau en partant avec beaucoup d’aide.`
+          : `Première fois : on cherche ta charge en partant très léger.`,
     }
   }
 

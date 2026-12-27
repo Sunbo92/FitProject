@@ -26,6 +26,8 @@ export interface ExerciseLog extends Pick<ProgramExercise, 'exerciseId' | 'slot'
   done: SetLog[]
   feeling?: Feeling
   skipped?: boolean
+  /** Réglages de la machine notés par l'utilisateur (« siège 4 »). */
+  settings?: string
   /** Exercice prévu, quand on l'a remplacé en séance. */
   replacedId?: string
 }
@@ -178,6 +180,15 @@ export function performances(sessions: Workout[], exerciseId: string): Performan
 
 export const exerciseHistory = (sessions: Workout[], exerciseId: string): SetLog[][] =>
   performances(sessions, exerciseId).map(({ sets }) => sets)
+
+/** Derniers réglages notés pour un exercice, séance en cours comprise. */
+export function lastSettings(sessions: Workout[], exerciseId: string): string {
+  const noted = sessions
+    .toSorted((a, b) => b.startedAt - a.startedAt)
+    .flatMap((session) => session.exercises)
+    .find((entry) => entry.exerciseId === exerciseId && entry.settings !== undefined)
+  return noted?.settings ?? ''
+}
 
 type Effort = Pick<SetLog, 'weightKg' | 'reps'>
 
