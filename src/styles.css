@@ -424,3 +424,10 @@ h1.exercise { font-size: 1.95rem; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Charges de départ */
+.found { background: var(--raised); }
+.found h2 { font-size: 1.8rem; color: var(--gold); }
+.card ul.loads { list-style: none; padding: 0; }
+.loads li { display: flex; justify-content: space-between; gap: 12px; }
+.loads b { color: var(--text); white-space: nowrap; }

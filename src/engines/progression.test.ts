@@ -3,7 +3,8 @@ import { EXERCISE_BY_ID } from '../data/exercises'
 import { addDays } from './dates'
 import type { Exercise } from './exercises'
 import { generateCalendar, generateProgram, isDeloadWeek } from './program'
-import { calibrate, nextIncreases, prescribe, rateLastSet, startingLoad, suggestSet, type Context, type Target } from './progression'
+import { nextTrial, stepOf, type Load, type Trial } from './loads'
+import { nextIncreases, prescribe, suggestSet, type Context, type Target } from './progression'
 import { isAssisted, logSet, startWorkout, usesWeight, type Feeling, type SetLog, type Workout } from './workout'
 
 const exercise = (id: string) => EXERCISE_BY_ID.get(id)!
@@ -96,6 +97,13 @@ describe('absence et semaine allégée', () => {
     expect(ask([last, ...between, other], 33).kind).toBe('increase')
   })
 
+  it('retrouve la charge d’avant dès que la reprise est bien tenue', () => {
+    const back = (feeling: Feeling, reps = 8) => ask([last, done(20, three(45, reps), feeling)], 23)
+    expect(back('correct')).toMatchObject({ kind: 'increase', weightKg: 50, reps: [8, 8, 8] })
+    expect(back('dur').kind).toBe('hold')
+    expect(back('correct', 7).kind).toBe('hold')
+  })
+
   it('allège, puis reprend la progression là où elle en était', () => {
     expect(ask([last], 3, press, { deload: true })).toMatchObject({ kind: 'deload', weightKg: 45, reps: [8, 8, 8] })
     const light = done(3, [[45, 8], [45, 8]], 'facile', { deload: true })
@@ -103,24 +111,49 @@ describe('absence et semaine allégée', () => {
   })
 })
 
-describe('calibrage', () => {
-  it('part très léger, selon l’exercice', () => {
-    expect(ask([], 0)).toMatchObject({ kind: 'calibration', weightKg: 10, reps: [8, 8, 8] })
-    expect(startingLoad(exercise('squat-barre'))).toBe(20)
-    expect(startingLoad(exercise('dips-assistes'), 100)).toBe(60)
+describe('charge de départ', () => {
+  const load = { id: press.id, weightKg: 30, date: DAY_ONE, at: 0.5 }
+
+  it('sans charge connue, il faut la chercher', () => {
+    expect(ask([], 0).kind).toBe('calibration')
   })
 
-  it('suit le ressenti de chaque série', () => {
-    const set = (reps: number, feeling?: Feeling): SetLog => ({ weightKg: 20, reps, at: 0, feeling })
-    expect(calibrate(press, plan.range, set(8, 'facile'))).toBe(25)
-    expect(calibrate(press, plan.range, set(8, 'correct'))).toBe(20)
-    expect(calibrate(press, plan.range, set(12))).toBe(22.5)
-    expect(calibrate(press, plan.range, set(4, 'dur'))).toBe(17.5)
+  it('donne la charge trouvée, puis progresse depuis les séances', () => {
+    expect(ask([], 0, press, { loads: [load] })).toMatchObject({ kind: 'start', weightKg: 30, reps: [8, 8, 8] })
+    expect(ask([done(0, three(30, 8), 'correct')], 3, press, { loads: [load] })).toMatchObject({ kind: 'hold', weightKg: 30, reps: [9, 9, 9] })
   })
 
-  it('continue à la deuxième séance si la première est restée facile', () => {
-    expect(ask([done(0, [[10, 8], [15, 8], [20, 8]], 'facile')], 3)).toMatchObject({ kind: 'calibration', weightKg: 25 })
-    expect(ask([done(0, [[10, 8], [15, 8], [20, 8]], 'correct')], 3)).toMatchObject({ kind: 'hold', weightKg: 20, reps: [9, 9, 9] })
+  it('une charge corrigée remplace les séances d’avant', () => {
+    const before = done(3, three(50, 10), 'correct')
+    expect(ask([before], 6, press, { loads: [{ ...load, date: '2001-01-05', at: 4.5 }] })).toMatchObject({ kind: 'start', weightKg: 30 })
+  })
+
+  it('allège après une longue absence ou en semaine allégée', () => {
+    expect(ask([], 20, press, { loads: [load] })).toMatchObject({ kind: 'comeback', weightKg: 27.5 })
+    expect(ask([], 0, press, { loads: [load], deload: true })).toMatchObject({ kind: 'deload', weightKg: 27.5 })
+  })
+
+  it('affine pendant les premières séances si c’est facile', () => {
+    expect(ask([done(0, three(50, 8), 'facile')], 3)).toMatchObject({ kind: 'increase', weightKg: 55 })
+    const more = [0, 3, 6, 9].map((day) => done(day, three(50, 8), 'facile'))
+    expect(ask(more.slice(0, 3), 9).kind).toBe('increase')
+    expect(ask(more, 12).kind).not.toBe('increase')
+  })
+})
+
+describe('crans de la machine', () => {
+  const loads = (step: number) => [{ id: press.id, step }]
+
+  it('monte et baisse par crans qui existent', () => {
+    expect(ask([done(0, three(49, 14), 'correct')], 3, press, { loads: loads(7) })).toMatchObject({ kind: 'increase', weightKg: 56 })
+    expect(ask([done(0, three(50, 12), 'correct')], 20, press, { loads: loads(5) })).toMatchObject({ kind: 'comeback', weightKg: 45 })
+  })
+
+  it('fait gagner des répétitions quand le cran suivant est trop loin', () => {
+    const target = ask([done(0, three(20, 12), 'correct')], 3, press, { loads: loads(5) })
+    expect(target).toMatchObject({ kind: 'hold', weightKg: 20, reps: [13, 13, 13] })
+    expect(target.message).toMatch('cran suivant est loin')
+    expect(ask([done(0, three(20, 17), 'correct')], 3, press, { loads: loads(5) })).toMatchObject({ kind: 'increase', weightKg: 25 })
   })
 })
 
@@ -128,7 +161,7 @@ describe('valeurs préremplies', () => {
   const target: Target = { kind: 'hold', weightKg: 40, reps: [12, 11, 10], message: '' }
   const entry = done(0, []).exercises[0]
   const after = (...sets: [number, number][]) =>
-    suggestSet(press, { ...entry, done: sets.map(([weightKg, reps]) => ({ weightKg, reps, at: 0 })) }, target)
+    suggestSet({ ...entry, done: sets.map(([weightKg, reps]) => ({ weightKg, reps, at: 0 })) }, target)
 
   it('suit l’objectif, ou la réalité si on s’en écarte', () => {
     expect(after()).toEqual({ weightKg: 40, reps: 12 })
@@ -157,6 +190,7 @@ function simulate({ days, strength, skip = () => false, weeks = 12 }: {
   const bodyWeightKg = 80
   const settings = { goal: 'perte' as const, trainingDays: days, sessionMinutes: 60 as const, equipment: ['machine' as const, 'halteres' as const, 'poulie' as const, 'cardio' as const], constraints: [] }
   const sessions: Workout[] = []
+  const loads: Load[] = []
   const log: { id: string; day: number; week: number; target: Target; sets: SetLog[] }[] = []
   // Deux programmes de 8 semaines à la suite, coupés à la durée voulue.
   const calendar = [DAY_ONE, addDays(DAY_ONE, 56)].flatMap((start) => {
@@ -169,16 +203,29 @@ function simulate({ days, strength, skip = () => false, weeks = 12 }: {
     let workout = startWorkout(template, date, day * 86_400_000, false, isDeloadWeek(week))
     workout.exercises.forEach((_, index) => {
       const item = exercise(workout.exercises[index].exerciseId)
-      const target = prescribe(item, workout.exercises[index], { sessions, date, deload: workout.deload, bodyWeightKg })
+      // Première fois : séries d'essai, comme à l'écran.
+      if (usesWeight(item) && !loads.some(({ id }) => id === item.id)) {
+        const trials: Trial[] = []
+        let result = nextTrial(item, trials, stepOf(item), bodyWeightKg)
+        while ('next' in result) {
+          const weightKg = result.next
+          const load = isAssisted(item.id) ? bodyWeightKg - weightKg : weightKg
+          const reserve = 30 * (strength(item, day) / Math.max(load, 1) - 1) - 10
+          trials.push({ weightKg, feeling: reserve >= 5 ? 'facile' : reserve >= 2 ? 'correct' : 'dur' })
+          result = nextTrial(item, trials, stepOf(item), bodyWeightKg)
+        }
+        loads.push({ id: item.id, ...result.found, date, at: 0 })
+      }
+      const target = prescribe(item, workout.exercises[index], { sessions, date, deload: workout.deload, bodyWeightKg, loads })
       let feeling: Feeling = 'correct'
       for (let i = 0; i < workout.exercises[index].sets; i++) {
-        const next = suggestSet(item, workout.exercises[index], target)
+        const next = suggestSet(workout.exercises[index], target)
         const load = isAssisted(item.id) ? bodyWeightKg - next.weightKg! : (next.weightKg ?? 0)
         // Une répétition de moins à chaque série, avec la fatigue.
         const possible = usesWeight(item) ? Math.max(1, Math.floor(30 * (strength(item, day) / Math.max(load, 1) - 1)) - i) : 200
         const reps = Math.min(next.reps, possible)
         feeling = possible - reps >= 5 ? 'facile' : possible - reps >= 1 ? 'correct' : 'dur'
-        workout = rateLastSet(logSet(workout, index, { ...next, reps, at: i }), index, feeling)
+        workout = logSet(workout, index, { ...next, reps, at: i })
       }
       workout.exercises[index] = { ...workout.exercises[index], feeling }
       log.push({ id: item.id, day, week, target, sets: workout.exercises[index].done })

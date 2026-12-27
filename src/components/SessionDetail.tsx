@@ -25,14 +25,15 @@ export function SessionDetail({ template, onBack, onStart }: {
   const { cardio } = template
   const plan = usePlan()
   const sessions = useLiveQuery(() => finishedSessions(db))
+  const loads = useLiveQuery(() => db.loads.toArray())
   // La séance démarrée sera la prochaine prévue avec ce contenu.
   const pending = plan ? [...plan.missed, ...plan.upcoming] : []
   const planned = pending.find((session) => session.templateKey === template.key)
   const boss = !!planned && isBossSession(planned, pending)
   const deload = !!planned && isDeloadWeek(planned.week) && !boss
   const goalOf = (item: ProgramExercise): string | null => {
-    if (!sessions) return null
-    const target = prescribe(EXERCISE_BY_ID.get(item.exerciseId)!, item, { sessions, date: toIsoDate(new Date()), deload })
+    if (!sessions || !loads) return null
+    const target = prescribe(EXERCISE_BY_ID.get(item.exerciseId)!, item, { sessions, date: toIsoDate(new Date()), deload, loads })
     if (target.weightKg === undefined) return null
     if (target.kind === 'calibration') return 'Charge à trouver pendant la séance'
     return `Objectif : ${formatKg(target.weightKg)}${isAssisted(item.exerciseId) ? ' d’aide' : ''}`

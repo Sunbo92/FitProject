@@ -3,10 +3,12 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import { beep, unlockSound } from '../components/beep'
 import { exerciseName } from '../components/Motivation'
 import { celebratedIds, Rewards, sessionRewards } from '../components/Rewards'
+import { FeelingChoice, reserveQuestion } from '../components/FeelingChoice'
 import { Field } from '../components/form'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { MuscleMap } from '../components/MuscleMap'
 import { RestTimer } from '../components/RestTimer'
+import { Calibrate, weightLabel } from '../components/Calibrate'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { Card, Screen } from '../components/Screen'
 import { Stepper } from '../components/Stepper'
@@ -16,6 +18,7 @@ import { useWakeLock } from '../components/useWakeLock'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db, type Session } from '../db/db'
 import { markCelebrated } from '../db/game'
+import { saveLoad, setStartingLoad } from '../db/loads'
 import { loadPlan } from '../db/program'
 import { latestWeight } from '../db/tracking'
 import { discardSession, finishedSessions, finishSession, updateSession } from '../db/workout'
@@ -25,11 +28,11 @@ import { EQUIPMENT, type Exercise } from '../engines/exercises'
 import { describeSets, WARMUP_MINUTES } from '../engines/program'
 import { sessionAfter } from '../engines/schedule'
 import { XP, type GameData } from '../engines/game'
-import { calibrationReason, hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
-import { formatKg, nextIncreases, prescribe, rateLastSet, suggestSet, type Target } from '../engines/progression'
+import { hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
+import { stepOf, TRIAL_REPS, type Load } from '../engines/loads'
+import { formatKg, nextIncreases, prescribe, suggestSet, type Target } from '../engines/progression'
 import {
   exerciseHistory,
-  FEELINGS,
   isAssisted,
   isExerciseOver,
   lastSettings,
@@ -41,7 +44,6 @@ import {
   undoSet,
   usesWeight,
   victory,
-  weightStep,
   type ExerciseLog,
   type Feeling,
   type SetLog,
@@ -91,31 +93,6 @@ function Stopwatch({ onStop, label }: { label: string; onStop?: (seconds: number
   )
 }
 
-/** Repère concret pour répondre sans hésiter : ce qu'il restait en réserve. */
-const RESERVE: Record<Feeling, string> = { facile: '5 ou plus', correct: '2 à 4', dur: '0 ou 1' }
-
-function FeelingChoice({ value, onSelect, reserve = false }: {
-  value?: Feeling
-  onSelect: (feeling: Feeling) => void
-  reserve?: boolean
-}) {
-  return (
-    <div className="trio">
-      {FEELINGS.map(([feeling, text]) => (
-        <button key={feeling} type="button" aria-pressed={value === feeling} onClick={() => onSelect(feeling)}>
-          {reserve && <strong>{RESERVE[feeling]}</strong>}
-          {text}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-const reserveQuestion = (exercise: Exercise) =>
-  exercise.measure === 'time'
-    ? 'Tu aurais pu tenir encore ?'
-    : 'Combien de répétitions propres aurais-tu pu faire en plus ?'
-
 /** Avant la première série : se placer, comprendre le geste, noter les réglages. */
 function Setup({ exercise, settings, onReady, onSkip }: {
   exercise: Exercise
@@ -162,11 +139,12 @@ function Setup({ exercise, settings, onReady, onSkip }: {
   )
 }
 
-function CurrentExercise({ session, index, history, settings, target, change, onNext, onSheet, onReplace }: {
+function CurrentExercise({ session, index, history, settings, load, target, change, onNext, onSheet, onReplace }: {
   session: Session
   index: number
   history: SetLog[][]
   settings: string
+  load?: Load
   target: Target
   change: Change
   onNext: () => void
@@ -177,30 +155,21 @@ function CurrentExercise({ session, index, history, settings, target, change, on
   const exercise = EXERCISE_BY_ID.get(entry.exerciseId)!
   const loaded = usesWeight(exercise)
   const assisted = isAssisted(exercise.id)
-  const [draft, setDraft] = useState(() => suggestSet(exercise, entry, target))
+  const [draft, setDraft] = useState(() => suggestSet(entry, target))
   const [missing, setMissing] = useState(false)
   const over = entry.done.length >= entry.sets
   const last = history.at(-1)
-  const [placing, setPlacing] = useState(!last && entry.done.length === 0)
+  const [placing, setPlacing] = useState(target.kind === 'calibration' && entry.done.length === 0)
   const previousSet = entry.done.at(-1)
-  // Recherche de la charge de départ : le ressenti de chaque série décide de la suivante.
-  const calibrating = loaded && target.kind === 'calibration'
-  const rate = (feeling: Feeling) => {
-    const done = entry.done.with(-1, { ...entry.done.at(-1)!, feeling })
-    change((workout) => rateLastSet(workout, index, feeling))
-    setDraft(suggestSet(exercise, { ...entry, done }, target))
-  }
 
   const validate = () => {
     unlockSound()
     if (loaded && draft.weightKg === undefined) return setMissing(true)
     const set: SetLog = { reps: draft.reps, at: Date.now(), ...(loaded && { weightKg: draft.weightKg }) }
     change((workout) => logSet(workout, index, set))
-    setDraft(suggestSet(exercise, { ...entry, done: [...entry.done, set] }, target))
+    setDraft(suggestSet({ ...entry, done: [...entry.done, set] }, target))
   }
-  // Tant qu'on cherche la charge, la réponse est nécessaire pour proposer la suivante.
-  const asking = !over && calibrating && previousSet !== undefined && previousSet.feeling === undefined
-  const next = suggestSet(exercise, entry, target)
+  const next = suggestSet(entry, target)
   const skip = () => {
     change((workout) => ({
       ...workout,
@@ -220,7 +189,6 @@ function CurrentExercise({ session, index, history, settings, target, change, on
     </div>
   )
   const latest = entry.done.length > 0 ? victory(entry.done, entry.done.length - 1, history, assisted) : null
-  const weightLabel = assisted ? 'Aide (kg)' : exercise.singleDumbbell ? 'Haltère (kg)' : exercise.equipment === 'halteres' ? 'Kg par haltère' : 'Charge (kg)'
 
   return (
     <>
@@ -248,12 +216,7 @@ function CurrentExercise({ session, index, history, settings, target, change, on
           exercise={exercise}
           settings={settings}
           onReady={(text) => {
-            if (text !== settings) {
-              change((workout) => ({
-                ...workout,
-                exercises: workout.exercises.map((e, i) => (i === index ? { ...e, settings: text } : e)),
-              }), false)
-            }
+            if (text !== settings) void saveLoad(db, exercise.id, { settings: text })
             setPlacing(false)
             window.scrollTo(0, 0)
           }}
@@ -301,28 +264,22 @@ function CurrentExercise({ session, index, history, settings, target, change, on
       )}
       {!over && (
         <>
-          {!asking && (
-            <div className="target">
+          <div className="target">
+            <p>
+              <strong>
+                {previousSet && 'Repose-toi jusqu’au signal. '}
+                {setInstruction(exercise, next)}
+              </strong>
+            </p>
+            {!previousSet && <p>{target.message}</p>}
+            {!last && !previousSet && (
               <p>
-                <strong>
-                  {previousSet && 'Repose-toi jusqu’au signal. '}
-                  {setInstruction(exercise, next)}
-                </strong>
+                {loaded && 'Si ce poids n’existe pas, prends le plus proche et corrige-le en bas. '}
+                Bouge lentement et arrête-toi si le geste se dégrade ou si tu as mal. Ensuite, indique ce que tu as vraiment
+                fait et valide.
               </p>
-              <p>
-                {!previousSet
-                  ? target.message
-                  : calibrating && calibrationReason(exercise, previousSet, next.weightKg ?? 0, entry.range[0])}
-              </p>
-              {!last && !previousSet && (
-                <p>
-                  {loaded && 'Si ce poids n’existe pas, prends le plus proche et corrige-le en bas. '}
-                  Bouge lentement et arrête-toi si le geste se dégrade ou si tu as mal. Ensuite, indique ce que tu as vraiment
-                  fait et valide.
-                </p>
-              )}
-            </div>
-          )}
+            )}
+          </div>
           {exercise.measure === 'time' && (
             <Stopwatch label="Chronométrer" onStop={(seconds) => setDraft({ ...draft, reps: seconds })} />
           )}
@@ -346,15 +303,7 @@ function CurrentExercise({ session, index, history, settings, target, change, on
                 onNext()
               }}
             />
-            {!calibrating && (
-              <button type="button" className="link" onClick={onNext}>Continuer sans répondre</button>
-            )}
-          </>
-        ) : asking ? (
-          <>
-            <h2>{reserveQuestion(exercise)}</h2>
-            <FeelingChoice reserve onSelect={rate} />
-            <p className="hint">Réponds franchement : c’est ce qui règle la charge suivante.</p>
+            <button type="button" className="link" onClick={onNext}>Continuer sans répondre</button>
           </>
         ) : (
           <>
@@ -362,9 +311,9 @@ function CurrentExercise({ session, index, history, settings, target, change, on
           {loaded && (
             <Stepper
               tile
-              label={weightLabel}
+              label={weightLabel(exercise)}
               value={draft.weightKg}
-              step={weightStep(exercise)}
+              step={stepOf(exercise, load)}
               onChange={(weightKg) => {
                 setMissing(false)
                 setDraft({ ...draft, weightKg })
@@ -465,8 +414,8 @@ function Cardio({ cardio, change }: { cardio: NonNullable<WorkoutState['cardio']
 }
 
 /** Charges qui montent la prochaine fois : la récompense de la séance. */
-function NextIncreases({ session, previous }: { session: Session; previous: Session[] }) {
-  const increases = nextIncreases(session, previous, EXERCISE_BY_ID)
+function NextIncreases({ session, previous, loads }: { session: Session; previous: Session[]; loads: Load[] }) {
+  const increases = nextIncreases(session, previous, EXERCISE_BY_ID, loads)
   if (increases.length === 0) return null
   return (
     <Card title="La prochaine fois, tu montes" icon="courbe">
@@ -482,9 +431,10 @@ function NextIncreases({ session, previous }: { session: Session; previous: Sess
   )
 }
 
-function Finish({ session, previous, gameData, onBack, onClose }: {
+function Finish({ session, previous, loads, gameData, onBack, onClose }: {
   session: Session
   previous: Session[]
+  loads: Load[]
   gameData?: GameData
   onBack: () => void
   onClose: () => void
@@ -548,7 +498,7 @@ function Finish({ session, previous, gameData, onBack, onClose }: {
           </ul>
         </Card>
       )}
-      <NextIncreases session={session} previous={previous} />
+      <NextIncreases session={session} previous={previous} loads={loads} />
       <Card title="Comment était la séance ?">
         <FeelingChoice value={feeling} onSelect={setFeeling} />
       </Card>
@@ -620,9 +570,10 @@ function Quit({ done, onStay, onPause, onFinish, onDiscard }: {
 
 type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish' | 'quit'
 
-function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
+function Running({ session, previous, loads, gameData, bodyWeightKg, onClose }: {
   session: Session
   previous: Session[]
+  loads: Load[]
   gameData?: GameData
   bodyWeightKg?: number
   onClose: () => void
@@ -658,7 +609,13 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
       date: session.date,
       deload: session.deload,
       bodyWeightKg,
+      loads,
     })
+  const loadOf = (item: ExerciseLog) => loads.find((load) => load.id === item.exerciseId)
+  // Les réglages étaient d'abord notés dans les séances.
+  const settingsOf = (item: ExerciseLog) => loadOf(item)?.settings ?? lastSettings([...previous, session], item.exerciseId)
+  // Charge inconnue : on la cherche avant la première série, comme pendant la séance de calibrage.
+  const unknown = !!entry && usesWeight(EXERCISE_BY_ID.get(entry.exerciseId)!) && entry.done.length === 0 && targetOf(entry).kind === 'calibration'
   const done = session.exercises.reduce((total, e) => total + e.done.length, 0)
   const cardioLeft = session.cardio && !session.cardio.done
 
@@ -715,7 +672,7 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
       </>
     )
   }
-  if (view === 'finish') return <Finish session={session} previous={previous} gameData={gameData} onBack={() => setView('list')} onClose={onClose} />
+  if (view === 'finish') return <Finish session={session} previous={previous} loads={loads} gameData={gameData} onBack={() => setView('list')} onClose={onClose} />
 
   if (view === 'quit') {
     return (
@@ -807,8 +764,8 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
           {previous.length === 0 && (
             <Card title="Ta première séance">
               <p>
-                Le but n’est pas de forcer, mais de trouver tes charges. Je te dis quoi faire à chaque étape : tu fais la série, tu
-                notes ce que tu as fait, tu réponds à une question, et je règle la suite.
+                Le but n’est pas de forcer, mais de trouver tes charges. Je te dis quoi faire à chaque étape : tu fais une
+                série légère, tu réponds à une question, et je règle la suite.
               </p>
             </Card>
           )}
@@ -845,13 +802,40 @@ function Running({ session, previous, gameData, bodyWeightKg, onClose }: {
             </button>
           </div>
         </>
+      ) : index !== null && entry && unknown ? (
+        <Calibrate
+          key={`${index}-${entry.exerciseId}`}
+          exercise={EXERCISE_BY_ID.get(entry.exerciseId)!}
+          load={loadOf(entry)}
+          settings={settingsOf(entry)}
+          bodyWeightKg={bodyWeightKg}
+          doneLabel="Garder et continuer"
+          onReplace={() => setView('replace')}
+          onSkip={() => {
+            change((workout) => ({
+              ...workout,
+              exercises: workout.exercises.map((e, i) => (i === index ? { ...e, skipped: true } : e)),
+            }))
+            goNext()
+          }}
+          onFound={(found, last) => {
+            const at = Date.now()
+            void setStartingLoad(db, entry.exerciseId, found, session.date, at).then(() => {
+              // La dernière série d'essai s'est faite à la bonne charge : elle compte.
+              if (last && last.feeling !== 'dur' && last.weightKg === found.weightKg) {
+                change((workout) => logSet(workout, index, { ...last, reps: TRIAL_REPS, at }))
+              }
+            })
+          }}
+        />
       ) : index !== null && entry ? (
         <CurrentExercise
           key={`${index}-${entry.exerciseId}-${session.undos ?? 0}`}
           session={session}
           index={index}
           history={exerciseHistory(previous, entry.exerciseId)}
-          settings={lastSettings([...previous, session], entry.exerciseId)}
+          settings={settingsOf(entry)}
+          load={loadOf(entry)}
           target={targetOf(entry)}
           change={change}
           onNext={goNext}
@@ -875,8 +859,9 @@ export function Workout({ gameData, onClose }: { gameData?: GameData; onClose: (
       session: last && last.endedAt === undefined ? last : null,
       previous: await finishedSessions(db),
       bodyWeightKg: await latestWeight(db),
+      loads: await db.loads.toArray(),
     }
   })
   if (!data?.session) return null
-  return <Running session={data.session} previous={data.previous} gameData={gameData} bodyWeightKg={data.bodyWeightKg} onClose={onClose} />
+  return <Running session={data.session} previous={data.previous} loads={data.loads} gameData={gameData} bodyWeightKg={data.bodyWeightKg} onClose={onClose} />
 }

@@ -45,7 +45,7 @@ async function train(today: string) {
     const target = prescribe(exercise, entry, { sessions, date: today, deload: session.deload, bodyWeightKg: 70 })
     for (let i = 0; i < entry.sets; i++) {
       const current = (await db.sessions.get(id))!.exercises[index]
-      await updateSession(db, id, (w) => logSet(w, index, { ...suggestSet(exercise, current, target), at: now }))
+      await updateSession(db, id, (w) => logSet(w, index, { ...suggestSet(current, target), at: now }))
     }
   }
   await updateSession(db, id, (w) => ({ ...w, ...(w.cardio && { cardio: { ...w.cardio, done: true } }) }))

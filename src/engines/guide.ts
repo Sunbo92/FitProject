@@ -1,6 +1,7 @@
 import type { Exercise } from './exercises'
+import { TRIAL_REPS } from './loads'
 import { formatKg, type Target } from './progression'
-import { isAssisted, usesWeight, weightStep, type SetLog } from './workout'
+import { isAssisted, usesWeight, weightStep } from './workout'
 
 // Consignes pas à pas de la séance : ce qu'il faut faire, sans rien laisser à deviner.
 
@@ -35,14 +36,8 @@ export function setInstruction(exercise: Exercise, set: { weightKg?: number; rep
   return set.weightKg === undefined ? `Fais ${effort}.` : `${loadInstruction(exercise, set.weightKg)} et fais ${effort}.`
 }
 
-/** Pourquoi la charge change, ou non, après une série de calibrage. */
-export function calibrationReason(exercise: Exercise, set: SetLog, nextKg: number, minReps: number): string {
-  const change = (nextKg - (set.weightKg ?? 0)) * (isAssisted(exercise.id) ? -1 : 1)
-  if (change > 0) return 'Trop facile : on monte.'
-  if (change < 0) return 'Trop lourd pour l’instant : on baisse.'
-  if (set.reps < minReps) return 'Garde cette charge et fais ce que tu peux proprement.'
-  return set.feeling === 'dur' ? 'C’est ta limite du moment : garde cette charge.' : 'Bonne charge : garde-la.'
-}
+/** Consigne d'une série d'essai. */
+export const trialInstruction = (exercise: Exercise, weightKg: number) => setInstruction(exercise, { weightKg, reps: TRIAL_REPS })
 
 /** Dernière étape de l'échauffement, sur le premier exercice de la séance. */
 export function warmupInstruction(exercise: Exercise, target: Target, firstTime: boolean): string {

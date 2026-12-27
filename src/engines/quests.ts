@@ -3,7 +3,7 @@ import { STEP_GOAL, STEP_QUEST_DAYS } from './steps'
 
 // Quêtes de la semaine : une principale (les séances prévues) et deux secondaires selon la situation.
 
-export type QuestType = 'semaine' | 'mieux' | 'cardio' | 'mensurations' | 'courses' | 'menu' | 'pas' | 'bilan'
+export type QuestType = 'semaine' | 'mieux' | 'cardio' | 'mensurations' | 'courses' | 'menu' | 'pas' | 'bilan' | 'calibrage'
 
 export interface QuestInfo {
   type: QuestType
@@ -12,7 +12,7 @@ export interface QuestInfo {
   /** Lundi de la semaine. */
   period: string
   /**
-   * « done » n'est écrit que pour ce qui ne se retrouve pas dans les séances (courses, menu, bilan).
+   * « done » n'est écrit que pour ce qui ne se retrouve pas dans les séances (courses, menu, bilan, calibrage).
    * Le reste se recalcule.
    */
   status: 'active' | 'done'
@@ -31,6 +31,7 @@ export const QUEST_XP: Record<QuestType, number> = {
   menu: 40,
   pas: 40,
   bilan: 20,
+  calibrage: 100,
 }
 
 export function questTitle(quest: Pick<QuestInfo, 'type' | 'target' | 'exerciseId'>, nameOf: (exerciseId: string) => string): string {
@@ -51,6 +52,8 @@ export function questTitle(quest: Pick<QuestInfo, 'type' | 'target' | 'exerciseI
       return `Faire ${STEP_GOAL.toLocaleString('fr-FR')} pas sur ${quest.target} jours`
     case 'bilan':
       return 'Lire le bilan de la semaine'
+    case 'calibrage':
+      return 'Trouver tes charges de départ'
   }
 }
 

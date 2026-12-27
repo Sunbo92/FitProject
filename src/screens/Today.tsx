@@ -12,17 +12,41 @@ import { StepsCard } from '../components/StepsCard'
 import { TonightCard } from '../components/TonightCard'
 import { programProgress, Summit } from '../components/Summit'
 import { usePlan } from '../components/usePlan'
+import { useLoads, type LoadsData } from '../components/useLoads'
+import { EXERCISE_BY_ID } from '../data/exercises'
 import { RECIPE_BY_ID } from '../data/meals'
 import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
 import { activeSession, discardSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
+import { isKnown, loadedExercises, needsCalibration } from '../engines/loads'
 import type { Dinner } from '../engines/menu'
 import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
-function NextSession({ plan, onOpen, onStart }: {
+/** Séance 0, proposée tant que la plupart des charges sont inconnues. */
+function CalibrationCard({ plan, data, onCalibrate }: { plan: CurrentPlan; data: LoadsData; onCalibrate: () => void }) {
+  const exercises = loadedExercises(plan.program, EXERCISE_BY_ID)
+  const known = exercises.filter(({ id }) => isKnown(id, data.loads, data.sessions)).length
+  return (
+    <Card title="Pour commencer" className="mission">
+      <p className="mission-name">Séance de calibrage</p>
+      <p className="facts">
+        <span>{known > 0 ? `${known} charges trouvées sur ${exercises.length}` : `${exercises.length} exercices`}</span>
+        <span>45 min environ</span>
+      </p>
+      <p>On trouve tes charges de départ, un exercice à la fois, sans forcer. Tu peux quitter quand tu veux.</p>
+      <button type="button" className="primary" onClick={onCalibrate}>
+        {known > 0 ? 'Continuer le calibrage' : 'Commencer le calibrage'}
+      </button>
+    </Card>
+  )
+}
+
+function NextSession({ plan, second, onOpen, onStart }: {
   plan: CurrentPlan
+  /** Une autre carte porte l'action principale. */
+  second: boolean
   onOpen: (template: SessionTemplate) => void
   onStart: ScreenProps['onStart']
 }) {
@@ -41,7 +65,7 @@ function NextSession({ plan, onOpen, onStart }: {
   const boss = isBossSession(current, [...plan.missed, ...plan.upcoming])
   const isToday = current.date === toIsoDate(new Date())
   return (
-    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'} className={boss ? 'mission guarded' : 'mission'}>
+    <Card title={missed ? 'Une séance à rattraper' : isToday ? 'Ta séance du jour' : 'Ta prochaine séance'} className={second ? undefined : boss ? 'mission guarded' : 'mission'}>
       <p className="mission-name">{template.name}</p>
       <p className="facts">
         {!isToday && <span className="date">{formatDate(current.date)}</span>}
@@ -54,7 +78,7 @@ function NextSession({ plan, onOpen, onStart }: {
         isDeloadWeek(current.week) && <p>Semaine allégée : tu récupères.</p>
       )}
       {missed && <p>Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.</p>}
-      <button type="button" className="primary spaced" onClick={() => onStart(template, false)}>
+      <button type="button" className={second ? 'secondary' : 'primary spaced'} onClick={() => onStart(template, false)}>
         Commencer la séance
       </button>
       <div className="split even">
@@ -80,8 +104,9 @@ function NextSession({ plan, onOpen, onStart }: {
   )
 }
 
-export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenProps) {
+export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameState }: ScreenProps) {
   const plan = usePlan()
+  const loadsData = useLoads()
   const today = toIsoDate(new Date())
   const [opened, setOpened] = useState<SessionTemplate | null>(null)
   const [dinner, setDinner] = useState<Dinner | null>(null)
@@ -90,6 +115,7 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
     () => db.sessions.where('date').equals(today).filter((s) => s.endedAt !== undefined).count(),
     [today],
   )
+  const calibrating = !!plan && !!loadsData && !active && needsCalibration(plan.program, EXERCISE_BY_ID, loadsData.loads, loadsData.sessions)
   if (opened) return <SessionDetail template={opened} onBack={() => setOpened(null)} onStart={onStart} />
   if (dinner) {
     return (
@@ -139,7 +165,8 @@ export function Today({ onQuestionnaire, onStart, onResume, gameState }: ScreenP
           <p>Bien joué. Le repos fait partie du programme.</p>
         </Card>
       )}
-      {plan && !active && <NextSession plan={plan} onOpen={setOpened} onStart={onStart} />}
+      {calibrating && <CalibrationCard plan={plan} data={loadsData} onCalibrate={onCalibrate} />}
+      {plan && loadsData && !active && <NextSession plan={plan} second={calibrating} onOpen={setOpened} onStart={onStart} />}
       {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
       <TonightCard onOpen={setDinner} />
       {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}

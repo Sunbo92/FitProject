@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { BackupControls } from '../components/Backup'
 import { beep, unlockSound } from '../components/beep'
 import { Choices } from '../components/form'
+import { LoadsPage } from '../components/LoadsPage'
 import { Card, Screen } from '../components/Screen'
 import { StorageStatus } from '../components/StorageStatus'
 import { usePlan } from '../components/usePlan'
@@ -11,8 +13,10 @@ import { WEEKDAYS } from '../engines/dates'
 import { GOALS, REST_ADJUSTS, TONES, type Tone } from '../engines/profile'
 import type { ScreenProps } from './types'
 
-export function Profile({ onQuestionnaire }: ScreenProps) {
+export function Profile({ onQuestionnaire, onCalibrate }: ScreenProps) {
   const plan = usePlan()
+  const [loads, setLoads] = useState(false)
+  if (loads && plan) return <LoadsPage plan={plan} onBack={() => setLoads(false)} />
   return (
     <Screen title="Profil">
       <Card title="Mes réponses">
@@ -28,6 +32,15 @@ export function Profile({ onQuestionnaire }: ScreenProps) {
           {plan ? 'Modifier mes réponses' : 'Remplir le questionnaire'}
         </button>
       </Card>
+      {plan && (
+        <Card title="Mes charges" icon="haltere">
+          <p>Tes poids sur chaque exercice, et les crans de tes machines.</p>
+          <div className="split even">
+            <button type="button" className="secondary" onClick={() => setLoads(true)}>Voir et corriger</button>
+            <button type="button" className="secondary" onClick={onCalibrate}>Calibrage</button>
+          </div>
+        </Card>
+      )}
       {plan && (
         <Card title="Ton du coach">
           <Choices

@@ -71,7 +71,7 @@ async function simulate(db: AppDatabase, seed: number) {
         expect(target.weightKg ?? 0).toBeGreaterThanOrEqual(0)
         for (let set = 0; set < entry.sets; set++) {
           const current = (await db.sessions.get(id))!.exercises[index]
-          const planned = suggestSet(exercise, current, target)
+          const planned = suggestSet(current, target)
           await updateSession(db, id, (w) => logSet(w, index, { ...planned, reps: Math.max(1, planned.reps + draw(4) - 1), feeling: FEELINGS[draw(3)], at: now }))
         }
       }

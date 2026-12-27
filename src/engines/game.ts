@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from './dates'
 import type { Exercise, MuscleGroup } from './exercises'
+import type { Load } from './loads'
 import { increment, prescribe } from './progression'
 import { STEP_GOAL } from './steps'
 import { QUEST_XP, type QuestInfo } from './quests'
@@ -26,6 +27,8 @@ export interface GameData {
   /** Séances par semaine, pour une semaine sans quête principale enregistrée. */
   weeklyGoal: number
   library: Map<string, Exercise>
+  /** Charges de départ et crans des machines. */
+  loads?: Load[]
 }
 
 /** Passer du niveau n au suivant. */
@@ -57,16 +60,16 @@ export interface SessionReport {
 }
 
 /** La charge respecte-t-elle la consigne du jour, au cran de machine près ? */
-function withinTarget(exercise: Exercise, set: SetLog, workout: Workout, previous: Workout[]): boolean {
+function withinTarget(exercise: Exercise, set: SetLog, workout: Workout, previous: Workout[], loads?: Load[]): boolean {
   if (!usesWeight(exercise)) return true
   const entry = workout.exercises.find((e) => e.exerciseId === exercise.id)!
-  const target = prescribe(exercise, entry, { sessions: previous, date: workout.date, deload: workout.deload })
+  const target = prescribe(exercise, entry, { sessions: previous, date: workout.date, deload: workout.deload, loads })
   if (target.weightKg === undefined || target.kind === 'calibration') return true
-  const margin = increment(exercise, target.weightKg)
+  const margin = increment(exercise, target.weightKg, loads?.find((load) => load.id === exercise.id)?.step)
   return isAssisted(exercise.id) ? set.weightKg! >= target.weightKg - margin : set.weightKg! <= target.weightKg + margin
 }
 
-export function sessionReports(sessions: Workout[], library: Map<string, Exercise>): SessionReport[] {
+export function sessionReports(sessions: Workout[], library: Map<string, Exercise>, loads?: Load[]): SessionReport[] {
   const ordered = sessions.filter((s) => s.endedAt !== undefined).toSorted((a, b) => a.startedAt - b.startedAt)
   // Même règle que `performances` : les semaines allégées ne servent que s'il n'y a rien d'autre.
   const normal = new Map<string, SetLog[][]>()
@@ -87,7 +90,7 @@ export function sessionReports(sessions: Workout[], library: Map<string, Exercis
         return win ? [{ set, win }] : []
       })
       const exercise = library.get(id)
-      const allowed = exercise ? wins.filter(({ set }) => withinTarget(exercise, set, session, ordered.slice(0, position))) : []
+      const allowed = exercise ? wins.filter(({ set }) => withinTarget(exercise, set, session, ordered.slice(0, position), loads)) : []
       if (wins.some(({ win }) => win === 'record')) report.records.push(id)
       if (allowed.some(({ win }) => win === 'record')) report.rewarded.push(id)
       if (allowed.length > 0) report.better.push(id)
@@ -247,8 +250,8 @@ export interface Game extends Level {
   achievements: string[]
 }
 
-export function computeGame({ sessions, quests, measures, menus, today, weeklyGoal, library }: GameData): Game {
-  const reports = sessionReports(sessions, library)
+export function computeGame({ sessions, quests, measures, menus, today, weeklyGoal, library, loads }: GameData): Game {
+  const reports = sessionReports(sessions, library, loads)
   const weeks = gameWeeks(reports, quests, weeklyGoal, today)
   const streak = streakOf(weeks, today)
   const states = quests.filter((q) => q.type !== 'semaine').map((q) => questState(q, reports, measures))
