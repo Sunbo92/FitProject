@@ -167,13 +167,6 @@ h1.exercise { font-size: 1.5rem; margin: 4px 0 6px; }
 .back { min-height: 44px; padding: 0 12px 0 0; border: 0; background: none; color: var(--accent); }
 .meta { margin-top: -12px; margin-bottom: 16px; }
 /* Menu et courses */
-.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 16px; }
-.days button {
-  min-height: 56px; padding: 4px 0; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--surface); color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums;
-}
-.days small { display: block; color: var(--muted); font-size: 0.7rem; font-weight: 400; }
-.days button[aria-pressed='true'], .days button[aria-pressed='true'] small { background: var(--accent); color: var(--on-accent); }
 .meal, .shop { display: flex; gap: 6px; margin-bottom: 8px; }
 .meal .row { flex: 1; margin: 0; }
 .change {

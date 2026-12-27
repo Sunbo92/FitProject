@@ -1,48 +1,49 @@
 import { MEAL_DATA } from '../data/meals'
 import { addDays } from '../engines/dates'
-import { generateMenu, MENU_DAYS, SLOTS, type Slot, type Target } from '../engines/menu'
+import { dinnerDates, generateMenu, mondayOf, type Target } from '../engines/menu'
 import type { AppDatabase, WeeklyMenu } from './db'
 
 export interface MenuSettings { target: Target; excluded: string[]; seed: number }
 
-export const lastDay = (menu: WeeklyMenu): string => addDays(menu.weekStart, MENU_DAYS - 1)
-
-/** Menus en cours et à venir, dans l'ordre. */
+/** Menus qui ont encore un dîner à venir, dans l'ordre. */
 export async function loadMenus(db: AppDatabase, today: string): Promise<WeeklyMenu[]> {
-  return db.weeklyMenus.where('weekStart').aboveOrEqual(addDays(today, 1 - MENU_DAYS)).sortBy('weekStart')
+  const menus = await db.weeklyMenus.where('weekStart').aboveOrEqual(mondayOf(today)).sortBy('weekStart')
+  return menus.filter((menu) => menu.dinners.some((dinner) => dinner.date >= today))
 }
 
-async function recentRecipes(db: AppDatabase, before: string): Promise<string[]> {
-  const previous = await db.weeklyMenus.where('weekStart').below(before).last()
-  return previous?.days.flatMap((day) => SLOTS.map((slot) => day[slot])) ?? []
+async function recentRecipes(db: AppDatabase, monday: string): Promise<string[]> {
+  const previous = await db.weeklyMenus.where('weekStart').equals(addDays(monday, -7)).first()
+  return previous?.dinners.map((dinner) => dinner.recipeId) ?? []
 }
 
-/** Crée 7 jours de menus. Le début est repoussé s'il chevauche un menu existant. */
-export async function createMenu(db: AppDatabase, start: string, { target, excluded, seed }: MenuSettings): Promise<number> {
+/** Crée les dîners de la semaine à partir d'aujourd'hui, ou rend le menu déjà prévu. */
+export async function createMenu(db: AppDatabase, monday: string, today: string, { target, excluded, seed }: MenuSettings): Promise<number> {
   return db.transaction('rw', db.weeklyMenus, async () => {
-    const last = await db.weeklyMenus.orderBy('weekStart').last()
-    const weekStart = last && lastDay(last) >= start ? addDays(lastDay(last), 1) : start
-    const recent = await recentRecipes(db, weekStart)
-    const menu = generateMenu({ ...MEAL_DATA, target, excluded, seed, recent })
-    return db.weeklyMenus.add({ weekStart, ...menu, bought: {} })
+    const existing = await db.weeklyMenus.where('weekStart').equals(monday).first()
+    if (existing) return existing.id
+    const recent = await recentRecipes(db, monday)
+    const menu = generateMenu({ ...MEAL_DATA, dates: dinnerDates(monday, today), target, excluded, seed, recent })
+    return db.weeklyMenus.add({ weekStart: monday, ...menu, bought: {} })
   })
 }
 
-/** Recompose les jours à partir d'aujourd'hui ; les jours passés et les achats restent. */
+/** Recompose les dîners à partir d'aujourd'hui ; les dîners passés et les achats restent. */
 export async function regenerateMenu(db: AppDatabase, id: number, today: string, { target, excluded, seed }: MenuSettings): Promise<void> {
   await db.transaction('rw', db.weeklyMenus, async () => {
     const current = await db.weeklyMenus.get(id)
     if (!current) return
-    const locked = current.days.filter((_, index) => addDays(current.weekStart, index) < today)
-    const recent = await recentRecipes(db, current.weekStart)
-    const menu = generateMenu({ ...MEAL_DATA, target, excluded, seed, locked, recent })
+    const locked = current.dinners.filter((dinner) => dinner.date < today)
+    const dates = current.dinners.map((dinner) => dinner.date)
+    // Les dîners remplacés sont évités, sinon la même combinaison pourrait revenir.
+    const recent = [...(await recentRecipes(db, current.weekStart)), ...current.dinners.map((dinner) => dinner.recipeId)]
+    const menu = generateMenu({ ...MEAL_DATA, dates, target, excluded, seed, locked, recent })
     await db.weeklyMenus.put({ ...current, ...menu })
   })
 }
 
-export async function replaceMeal(db: AppDatabase, id: number, dayIndex: number, slot: Slot, recipeId: string): Promise<void> {
+export async function replaceDinner(db: AppDatabase, id: number, date: string, recipeId: string, portion: number): Promise<void> {
   await db.weeklyMenus.where('id').equals(id).modify((menu) => {
-    menu.days[dayIndex][slot] = recipeId
+    menu.dinners = menu.dinners.map((dinner) => (dinner.date === date ? { date, recipeId, portion } : dinner))
   })
 }
 
