@@ -1,7 +1,7 @@
 import { addDays, daysBetween } from './dates'
 import type { Exercise, MuscleGroup } from './exercises'
 import type { Load } from './loads'
-import { MENU_POINTS, mealPoints, type MealDay } from './mealDay'
+import { mealPoints, shoppingPoints, type MealDay } from './mealDay'
 import { increment, prescribe } from './progression'
 import { STEP_GOAL } from './steps'
 import { QUEST_XP, type QuestInfo } from './quests'
@@ -198,14 +198,14 @@ export interface Gauge { level: number; value: number; max: number }
 /** Jauge à paliers réguliers. */
 const gauge = (points: number, step: number): Gauge => ({ level: 1 + Math.floor(points / step), value: points % step, max: step })
 
-const STEPS = { force: 10, endurance: 60, regularite: 2, nutrition: 2 * MENU_POINTS, muscle: 30 } as const
+const STEPS = { force: 10, endurance: 60, regularite: 2, nutrition: 30, muscle: 30 } as const
 
 export type AttributeId = 'force' | 'endurance' | 'regularite' | 'nutrition'
-export const ATTRIBUTES: Record<AttributeId, { label: string; unit: string }> = {
-  force: { label: 'Force', unit: 'points de score' },
-  endurance: { label: 'Endurance', unit: 'minutes de cardio' },
-  regularite: { label: 'Régularité', unit: 'semaines réussies' },
-  nutrition: { label: 'Nutrition', unit: 'points repas' },
+export const ATTRIBUTES: Record<AttributeId, { label: string; unit: string; source: string }> = {
+  force: { label: 'Force', unit: 'points', source: 'progrès sur tes charges depuis ta première séance' },
+  endurance: { label: 'Endurance', unit: 'minutes', source: 'cardio fait en séance' },
+  regularite: { label: 'Régularité', unit: 'semaines', source: 'toutes les séances prévues faites' },
+  nutrition: { label: 'Nutrition', unit: 'points', source: 'habitudes cochées, déjeuners et dîners notés, articles achetés' },
 }
 
 interface Facts {
@@ -274,7 +274,6 @@ export function computeGame({ sessions, quests, measures, menus, mealDays, today
     if (group && entry.done.length > 0) muscleSets.set(group, (muscleSets.get(group) ?? 0) + entry.done.length)
   }
   const strength = strengthScore(reports, library)
-  const started = menus.filter((m) => m.weekStart <= today)
   const lostKg = weighed.length > 0 ? weighed[0].weightKg! - Math.min(...weighed.map((m) => m.weightKg!)) : 0
   const facts: Facts = { reports, streak, level: level.level, lostKg }
 
@@ -294,10 +293,7 @@ export function computeGame({ sessions, quests, measures, menus, mealDays, today
       force: gauge((strength ?? 100) - 100, STEPS.force),
       endurance: gauge(reports.reduce((total, r) => total + cardioMinutes(r.session), 0), STEPS.endurance),
       regularite: gauge(weeks.filter((w) => w.success).length, STEPS.regularite),
-      nutrition: gauge(
-        MENU_POINTS * (started.length + started.filter((m) => Object.keys(m.bought).length > 0).length) + mealPoints(mealDays),
-        STEPS.nutrition,
-      ),
+      nutrition: gauge(shoppingPoints(menus) + mealPoints(mealDays), STEPS.nutrition),
     },
     muscles: Object.fromEntries([...muscleSets].map(([group, sets]) => [group, gauge(sets, STEPS.muscle)])),
     achievements: ACHIEVEMENTS.filter((a) => a.test(facts)).map((a) => a.id),

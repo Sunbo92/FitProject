@@ -85,7 +85,7 @@ export function trainedExercises(sessions: Workout[]): string[] {
 
 export const BODY_FIELDS = [
   { key: 'weightKg', label: 'Poids', unit: 'kg', min: 35, max: 250 },
-  { key: 'waistCm', label: 'Tour de taille', unit: 'cm', min: 40, max: 200 },
+  { key: 'waistCm', label: 'Tour de taille', unit: 'cm', min: 40, max: 200, hint: 'Facultatif, une fois par mois : mètre ruban autour du ventre, au niveau du nombril.' },
   { key: 'hipsCm', label: 'Hanches', unit: 'cm', min: 50, max: 200 },
   { key: 'chestCm', label: 'Poitrine', unit: 'cm', min: 50, max: 200 },
   { key: 'armCm', label: 'Bras', unit: 'cm', min: 15, max: 70 },

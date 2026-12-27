@@ -21,7 +21,7 @@ import { finishedSessions, finishSession, startSession, updateSession } from './
 
 const profile: Profile = {
   id: 1, sex: 'femme', birthYear: 1970, heightCm: 170, weightKg: 70,
-  goal: 'perte', why: '', target: '', trainingDays: [0, 2, 4], sessionMinutes: 60,
+  goal: 'perte', trainingDays: [0, 2, 4], sessionMinutes: 60,
   equipment: ['machine', 'poulie', 'halteres', 'cardio'], constraints: [], food: { servings: 2, excluded: [] },
 }
 const FEELINGS = ['facile', 'correct', 'dur'] as const

@@ -38,10 +38,9 @@ export interface Profile extends TrainingSettings {
   heightCm: number
   /** Dernier poids déclaré dans le questionnaire ; l'historique des pesées est dans `measures`. */
   weightKg: number
-  /** Raison personnelle de s'y mettre, rappelée par le coach. */
-  why: string
-  /** Objectif chiffré à 12 semaines. */
-  target: string
+  /** Plus demandés ni affichés ; gardés pour ne pas perdre les réponses déjà données. */
+  why?: string
+  target?: string
   food: { servings: number; excluded: string[] }
   /** Ton du coach, bienveillant par défaut. */
   tone?: Tone
