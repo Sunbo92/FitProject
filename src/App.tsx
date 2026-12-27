@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BlockReportView } from './components/BlockReportView'
 import { TabBar, type TabId } from './components/TabBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useGame } from './components/useGame'
@@ -34,6 +35,8 @@ export function App() {
   const [questionnaire, setQuestionnaire] = useState(false)
   const [workout, setWorkout] = useState(false)
   const [calibration, setCalibration] = useState(false)
+  /** Séance boss qu'on vient de terminer : son bilan de bloc s'affiche. */
+  const [blockEnd, setBlockEnd] = useState<number | null>(null)
   const plan = usePlan()
   const gameState = useGame()
   const Screen = SCREENS[tab]
@@ -54,6 +57,7 @@ export function App() {
       <main className="fullscreen">
         <Workout
           gameData={gameState?.data}
+          onBlockEnd={setBlockEnd}
           onClose={() => {
             setWorkout(false)
             setTab('today')
@@ -71,6 +75,20 @@ export function App() {
           onClose={() => {
             setCalibration(false)
             setTab('today')
+            window.scrollTo(0, 0)
+          }}
+        />
+      </main>
+    )
+  }
+
+  if (blockEnd !== null) {
+    return (
+      <main className="fullscreen">
+        <BlockReportView
+          sessionId={blockEnd}
+          onClose={() => {
+            setBlockEnd(null)
             window.scrollTo(0, 0)
           }}
         />

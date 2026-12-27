@@ -48,9 +48,9 @@ export function Calibration({ onClose }: { onClose: () => void }) {
 
   const head = (
     <header className="workout-head">
-      <button type="button" onClick={onClose}>Quitter</button>
+      <span className="head-start"><button type="button" onClick={onClose}>Quitter</button></span>
       <span aria-label="Charges trouvées">{done} / {exercises.length}</span>
-      {view === 'exercise' ? <button type="button" onClick={() => setView('list')}>Liste</button> : <i />}
+      {view === 'exercise' ? <button type="button" onClick={() => setView('list')}>Liste</button> : <span />}
       <div className="route" aria-hidden="true">
         {exercises.map(({ id }) => (
           <i key={id} className={view === 'exercise' && id === current ? 'current' : undefined}>

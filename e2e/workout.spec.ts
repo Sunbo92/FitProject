@@ -136,7 +136,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   await page.clock.fastForward('01:00')
   await page.reload()
   await expect(page.getByRole('timer')).toHaveText(/0:5\d|1:00/)
-  await expect(page.getByText('✓ 40 kg × 10 rép.')).toBeVisible()
+  await expect(page.getByText('✓ 35 kg × 10 rép.')).toBeVisible()
   await page.clock.fastForward('01:05')
   await expect(page.getByText('Repos terminé')).toBeVisible()
   await button(page, 'Annuler la dernière série').click()

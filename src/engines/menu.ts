@@ -77,6 +77,12 @@ export function isOnTarget(dinner: Target, target: Target): boolean {
   )
 }
 
+/** Le dîner prévu respecte encore la cible et les aliments exclus. */
+export function stillFits({ recipeId, portion }: Dinner, target: Target, excluded: string[], data: MenuData): boolean {
+  const recipe = data.recipes.find((item) => item.id === recipeId)
+  return recipe !== undefined && isAllowed(recipe, data.ingredients, excluded) && isOnTarget(dinnerNutrition(recipe, portion, data), target)
+}
+
 /** Générateur pseudo-aléatoire mulberry32. */
 function randomFrom(seed: number): () => number {
   let state = seed >>> 0

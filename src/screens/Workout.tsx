@@ -431,13 +431,14 @@ function NextIncreases({ session, previous, loads }: { session: Session; previou
   )
 }
 
-function Finish({ session, previous, loads, gameData, onBack, onClose }: {
+function Finish({ session, previous, loads, gameData, onBack, onClose, onBlockEnd }: {
   session: Session
   previous: Session[]
   loads: Load[]
   gameData?: GameData
   onBack: () => void
   onClose: () => void
+  onBlockEnd: (sessionId: number) => void
 }) {
   const [feeling, setFeeling] = useState<Feeling>()
   const [calories, setCalories] = useState<number>()
@@ -526,7 +527,10 @@ function Finish({ session, previous, loads, gameData, onBack, onClose }: {
                 ...(calories !== undefined && { calories }),
               })
                 .then(() => rewards && markCelebrated(db, celebratedIds(rewards), session.date))
-                .then(onClose)
+                .then(() => {
+                  if (session.boss) onBlockEnd(session.id)
+                  onClose()
+                })
             }
           >
             Enregistrer
@@ -570,13 +574,14 @@ function Quit({ done, onStay, onPause, onFinish, onDiscard }: {
 
 type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish' | 'quit'
 
-function Running({ session, previous, loads, gameData, bodyWeightKg, onClose }: {
+function Running({ session, previous, loads, gameData, bodyWeightKg, onClose, onBlockEnd }: {
   session: Session
   previous: Session[]
   loads: Load[]
   gameData?: GameData
   bodyWeightKg?: number
   onClose: () => void
+  onBlockEnd: (sessionId: number) => void
 }) {
   const [view, setView] = useState<View>('auto')
   const [index, setIndex] = useState(() => nextExercise(session.exercises))
@@ -672,7 +677,7 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose }: 
       </>
     )
   }
-  if (view === 'finish') return <Finish session={session} previous={previous} loads={loads} gameData={gameData} onBack={() => setView('list')} onClose={onClose} />
+  if (view === 'finish') return <Finish session={session} previous={previous} loads={loads} gameData={gameData} onBack={() => setView('list')} onClose={onClose} onBlockEnd={onBlockEnd} />
 
   if (view === 'quit') {
     return (
@@ -852,7 +857,11 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose }: 
   )
 }
 
-export function Workout({ gameData, onClose }: { gameData?: GameData; onClose: () => void }) {
+export function Workout({ gameData, onClose, onBlockEnd }: {
+  gameData?: GameData
+  onClose: () => void
+  onBlockEnd: (sessionId: number) => void
+}) {
   const data = useLiveQuery(async () => {
     const last = await db.sessions.orderBy('id').last()
     return {
@@ -863,5 +872,5 @@ export function Workout({ gameData, onClose }: { gameData?: GameData; onClose: (
     }
   })
   if (!data?.session) return null
-  return <Running session={data.session} previous={data.previous} loads={data.loads} gameData={gameData} bodyWeightKg={data.bodyWeightKg} onClose={onClose} />
+  return <Running session={data.session} previous={data.previous} loads={data.loads} gameData={gameData} bodyWeightKg={data.bodyWeightKg} onClose={onClose} onBlockEnd={onBlockEnd} />
 }

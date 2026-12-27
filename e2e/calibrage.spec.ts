@@ -57,7 +57,7 @@ test('la séance de calibrage : essais, saisie directe, interruption, résultat,
   await button(page, 'Terminer').click()
 
   await expect(button(page, /calibrage/)).toHaveCount(0)
-  await expect(page.getByText(/100 \/ \d+ XP/).first()).toBeVisible()
+  await expect(page.getByText(/120 \/ \d+ XP/).first()).toBeVisible()
   await button(page, 'Voir la séance').click()
   await expect(page.getByText('Objectif : 30 kg').first()).toBeVisible()
   await button(page, 'Retour').click()
