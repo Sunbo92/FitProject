@@ -7,7 +7,7 @@ import { db } from '../db/db'
 import { createProgram, type CurrentPlan } from '../db/program'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { GOALS } from '../engines/profile'
-import type { SessionTemplate } from '../engines/program'
+import { isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionTemplate) => void }) {
@@ -31,7 +31,7 @@ function Plan({ plan, onOpen }: { plan: CurrentPlan; onOpen: (template: SessionT
           </button>
         </Card>
       ) : (
-        <Card title={`Semaine ${week} sur ${program.weeks}`}>
+        <Card title={`Semaine ${week} sur ${program.weeks}${isDeloadWeek(week) ? ' · allégée' : ''}`}>
           {upcoming
             .filter((session) => session.week === week)
             .map((session) => {

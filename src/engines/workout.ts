@@ -18,6 +18,8 @@ export interface SetLog {
   reps: number
   /** Heure de validation (ms). */
   at: number
+  /** Demandé après chaque série tant qu'on cherche la charge de départ. */
+  feeling?: Feeling
 }
 
 export interface ExerciseLog extends Pick<ProgramExercise, 'exerciseId' | 'slot' | 'sets' | 'range' | 'restSeconds'> {
@@ -34,6 +36,8 @@ export interface Workout {
   templateKey: string
   plannedSessionId?: number
   express: boolean
+  /** Séance d'une semaine allégée : ne compte pas dans la progression des charges. */
+  deload?: boolean
   startedAt: number
   /** Absent tant que la séance est en cours. */
   endedAt?: number
@@ -49,30 +53,35 @@ export interface Workout {
 
 const EXPRESS_EXERCISES = 3
 const EXPRESS_SETS = 2
+const DELOAD_MIN_SETS = 2
 /** Fourchettes utilisées si un remplacement change de mesure. */
 const DEFAULT_RANGE: Record<Exercise['measure'], [number, number]> = { reps: [10, 15], time: [20, 40] }
 /** Au-delà de ce délai sans série, la séance est considérée comme finie. */
 const IDLE_LIMIT_MS = 10 * 60_000
 /** Sur ces machines, le poids affiché aide : moins, c'est mieux. */
-const ASSISTED = new Set(['traction-assistee'])
+const ASSISTED = new Set(['traction-assistee', 'dips-assistes'])
 
 export const isAssisted = (exerciseId: string) => ASSISTED.has(exerciseId)
 export const usesWeight = (exercise: Exercise) => exercise.equipment !== 'poids-du-corps' && exercise.measure === 'reps'
 export const weightStep = (exercise: Exercise) => (exercise.equipment === 'halteres' ? 1 : 2.5)
 
+/** En semaine allégée, une série de moins par exercice. */
+export const deloadSets = (sets: number) => Math.min(sets, Math.max(DELOAD_MIN_SETS, sets - 1))
+
 /** Version express : les 3 premiers exercices, 2 séries, sans cardio. */
-export function startWorkout(template: SessionTemplate, date: string, now: number, express: boolean): Workout {
+export function startWorkout(template: SessionTemplate, date: string, now: number, express: boolean, deload = false): Workout {
   const planned = express ? template.exercises.slice(0, EXPRESS_EXERCISES) : template.exercises
   return {
     date,
     name: template.name,
     templateKey: template.key,
     express,
+    ...(deload && { deload }),
     startedAt: now,
     exercises: planned.map(({ exerciseId, slot, sets, range, restSeconds }) => ({
       exerciseId,
       slot,
-      sets: express ? Math.min(sets, EXPRESS_SETS) : sets,
+      sets: express ? Math.min(sets, EXPRESS_SETS) : deload ? deloadSets(sets) : sets,
       range,
       restSeconds,
       done: [],
@@ -135,23 +144,40 @@ export function replaceExercise(workout: Workout, index: number, exercise: Exerc
   return { ...workout, exercises: workout.exercises.toSpliced(index, 1, ...kept, replacement) }
 }
 
-/** Séries des séances terminées pour un exercice, de la plus ancienne à la plus récente. */
-export function exerciseHistory(sessions: Workout[], exerciseId: string): SetLog[][] {
-  return sessions
-    .filter((session) => session.endedAt !== undefined)
-    .toSorted((a, b) => a.startedAt - b.startedAt)
-    .map((session) => session.exercises.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.done))
-    .filter((sets) => sets.length > 0)
+/** Ce qui a été fait sur un exercice lors d'une séance terminée. */
+export interface Performance {
+  date: string
+  sets: SetLog[]
+  /** Nombre de séries prévues. */
+  planned: number
+  feeling?: Feeling
 }
 
 /**
- * Valeurs préremplies : la série précédente du jour, sinon la première de la dernière fois.
- * Sans historique, la charge reste à choisir. Le lot 4 (progression) viendra ici.
+ * Séances terminées contenant l'exercice, de la plus ancienne à la plus récente.
+ * Les semaines allégées sont écartées, sauf si l'exercice n'a été fait que là.
  */
-export function suggestSet(entry: ExerciseLog, history: SetLog[][]): { weightKg?: number; reps: number } {
-  const model = entry.done.at(-1) ?? history.at(-1)?.[0]
-  return model ? { weightKg: model.weightKg, reps: model.reps } : { reps: entry.range[0] }
+export function performances(sessions: Workout[], exerciseId: string): Performance[] {
+  const all = sessions
+    .filter((session) => session.endedAt !== undefined)
+    .toSorted((a, b) => a.startedAt - b.startedAt)
+    .map((session) => {
+      const entries = session.exercises.filter((e) => e.exerciseId === exerciseId && e.done.length > 0)
+      return {
+        date: session.date,
+        deload: session.deload,
+        sets: entries.flatMap((e) => e.done),
+        planned: entries.reduce((total, e) => total + e.sets, 0),
+        feeling: entries.at(-1)?.feeling,
+      }
+    })
+    .filter(({ sets }) => sets.length > 0)
+  const normal = all.filter(({ deload }) => !deload)
+  return (normal.length > 0 ? normal : all).map(({ deload: _, ...performance }) => performance)
 }
+
+export const exerciseHistory = (sessions: Workout[], exerciseId: string): SetLog[][] =>
+  performances(sessions, exerciseId).map(({ sets }) => sets)
 
 type Effort = Pick<SetLog, 'weightKg' | 'reps'>
 

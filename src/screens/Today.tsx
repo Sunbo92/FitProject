@@ -8,7 +8,7 @@ import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
 import { activeSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
-import type { SessionTemplate } from '../engines/program'
+import { isDeloadWeek, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 function NextSession({ plan, onOpen, onStart }: {
@@ -31,6 +31,7 @@ function NextSession({ plan, onOpen, onStart }: {
       <p className="sentence">
         {!isToday && `${formatDate(next.date)} : `}
         {template.name}, {template.exercises.length} exercices, environ {template.estimatedMinutes} minutes.
+        {isDeloadWeek(next.week) && ' Semaine allégée : tu récupères.'}
       </p>
       <button type="button" className="primary spaced" onClick={() => onStart(template, false)}>
         Commencer la séance

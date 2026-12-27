@@ -30,13 +30,80 @@ async function doExercise(page: Page) {
   await button(page, 'Correct').click()
 }
 
+/** Séance terminée enregistrée directement dans la base : [charge, répétitions] identiques sur 3 séries. */
+async function addPastSession(page: Page, daysAgo: number, exerciseId: string, weightKg: number, reps: number) {
+  await page.evaluate(
+    async ({ daysAgo, exerciseId, weightKg, reps }) => {
+      const date = new Date(Date.now() - daysAgo * 86_400_000)
+      const at = date.getTime()
+      const session = {
+        date: date.toISOString().slice(0, 10), name: '', templateKey: '', express: false, startedAt: at, endedAt: at + 1,
+        exercises: [{ exerciseId, slot: 'cuisses', sets: 3, range: [10, 15], restSeconds: 90, feeling: 'correct', done: Array(3).fill({ weightKg, reps, at }) }],
+      }
+      await new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('fitcoach')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const tx = open.result.transaction('sessions', 'readwrite')
+          tx.objectStore('sessions').add(session)
+          tx.oncomplete = () => {
+            open.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      })
+    },
+    { daysAgo, exerciseId, weightKg, reps },
+  )
+}
+
+test('la charge monte après une séance réussie', async ({ page }) => {
+  await createProgram(page)
+  await addPastSession(page, 5, 'presse-cuisses', 40, 15)
+  await page.reload()
+  await button(page, 'Voir la séance').click()
+  await expect(page.getByText('Objectif : 45 kg')).toBeVisible()
+  await button(page, 'Commencer la séance').click()
+  await button(page, 'Échauffement fait').click()
+  await expect(page.getByText(/on monte à 45 kg/)).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Charge (kg)' })).toHaveValue('45')
+  for (let i = 1; i <= 3; i++) {
+    await page.getByRole('textbox', { name: 'Répétitions' }).fill('15')
+    await button(page, `Valider la série ${i}`).click()
+  }
+  await button(page, 'Correct').click()
+  await button(page, 'Déroulé').click()
+  await button(page, 'Terminer la séance').click()
+  await expect(page.getByText('Presse à cuisses : 50 kg')).toBeVisible()
+})
+
+test('après 3 semaines sans séance, la charge est allégée', async ({ page }) => {
+  await createProgram(page)
+  await addPastSession(page, 21, 'presse-cuisses', 40, 15)
+  await page.reload()
+  await button(page, 'Commencer la séance').click()
+  await button(page, 'Échauffement fait').click()
+  await expect(page.getByText(/On reprend en douceur à 35 kg/)).toBeVisible()
+})
+
 test('une séance complète : séries, repos après mise en veille, remplacement, résumé, records', async ({ page }) => {
   await page.clock.install()
   await createProgram(page)
   await button(page, 'Commencer la séance').click()
   await button(page, 'Échauffement fait').click()
 
-  await button(page, /^Valider la série 1/).click()
+  // Première fois : charge très légère proposée, et le ressenti décide de la série suivante.
+  const charge = page.getByRole('textbox', { name: 'Charge (kg)' })
+  await expect(page.getByText(/on cherche ta charge/)).toBeVisible()
+  await expect(charge).toHaveValue('20')
+  await button(page, 'Valider la série 1').click()
+  await button(page, 'Facile').click()
+  await expect(charge).toHaveValue('30')
+  await button(page, 'Annuler la dernière série').click()
+
+  await charge.fill('')
+  await button(page, 'Valider la série 1').click()
   await expect(page.getByRole('alert')).toHaveText('Indique la charge avant de valider.')
   await page.getByRole('textbox', { name: 'Charge (kg)' }).fill('40')
   await button(page, 'Valider la série 1').click()

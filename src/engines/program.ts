@@ -5,6 +5,8 @@ import type { Goal, TrainingSettings } from './profile'
 // Moteur de programme : mêmes réponses, même programme. Aucun hasard, aucun accès à la base.
 
 export const PROGRAM_WEEKS = 8
+/** Blocs de 4 semaines : la dernière est allégée. */
+const BLOCK_WEEKS = 4
 /** Nombre de séances faites avant de proposer les poids libres (8 semaines à 2 séances). */
 const GUIDED_SESSIONS = 16
 export const WARMUP_MINUTES = 5
@@ -284,6 +286,8 @@ export function generateProgram(
 export function isGuidedPhase(sessionsDone: number): boolean {
   return sessionsDone < GUIDED_SESSIONS
 }
+
+export const isDeloadWeek = (week: number) => week % BLOCK_WEEKS === 0
 
 /** Une séance par jour choisi à partir de la date de début, séances types en alternance. */
 export function generateCalendar(program: Program, trainingDays: number[]): CalendarEntry[] {

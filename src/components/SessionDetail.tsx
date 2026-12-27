@@ -1,10 +1,17 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useLayoutEffect, useState } from 'react'
 import { EXERCISE_BY_ID } from '../data/exercises'
+import { db } from '../db/db'
+import { finishedSessions } from '../db/workout'
 import { formatDuration } from '../engines/clock'
+import { toIsoDate } from '../engines/dates'
 import { CONSTRAINTS } from '../engines/exercises'
-import { describeSets, slotReason, WARMUP_MINUTES, type SessionTemplate } from '../engines/program'
+import { formatKg, prescribe } from '../engines/progression'
+import { describeSets, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
+import { deloadSets, isAssisted } from '../engines/workout'
 import { ExerciseSheet } from './ExerciseSheet'
 import { Card, Screen } from './Screen'
+import { usePlan } from './usePlan'
 
 export function SessionDetail({ template, onBack, onStart }: {
   template: SessionTemplate
@@ -15,6 +22,18 @@ export function SessionDetail({ template, onBack, onStart }: {
   const [opened, setOpened] = useState<string[]>([])
   const current = opened.length > 0 ? EXERCISE_BY_ID.get(opened[opened.length - 1]) : undefined
   const { cardio } = template
+  const plan = usePlan()
+  const sessions = useLiveQuery(() => finishedSessions(db))
+  // La séance démarrée sera la prochaine prévue avec ce contenu.
+  const planned = plan?.upcoming.find((session) => session.templateKey === template.key)
+  const deload = planned !== undefined && isDeloadWeek(planned.week)
+  const goalOf = (item: ProgramExercise): string | null => {
+    if (!sessions) return null
+    const target = prescribe(EXERCISE_BY_ID.get(item.exerciseId)!, item, { sessions, date: toIsoDate(new Date()), deload })
+    if (target.weightKg === undefined) return null
+    if (target.kind === 'calibration') return 'Charge à trouver pendant la séance'
+    return `Objectif : ${formatKg(target.weightKg)}${isAssisted(item.exerciseId) ? ' d’aide' : ''}`
+  }
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
@@ -26,10 +45,13 @@ export function SessionDetail({ template, onBack, onStart }: {
   return (
     <Screen title={template.name}>
       <p>Environ {template.estimatedMinutes} minutes, échauffement compris. Touche un exercice pour voir sa fiche.</p>
+      {deload && <p className="target">Semaine allégée : une série de moins et des charges plus légères, pour récupérer.</p>}
       <Card title="Échauffement">
         <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>
       </Card>
-      {template.exercises.map((item, index) => {
+      {template.exercises.map((base, index) => {
+        const item = deload ? { ...base, sets: deloadSets(base.sets) } : base
+        const goal = goalOf(item)
         const exercise = EXERCISE_BY_ID.get(item.exerciseId)!
         return (
           <button key={item.exerciseId} type="button" className="row" onClick={() => setOpened([item.exerciseId])}>
@@ -37,6 +59,7 @@ export function SessionDetail({ template, onBack, onStart }: {
             <small className="dose">
               {describeSets(item, exercise.measure)} · repos {formatDuration(item.restSeconds)}
             </small>
+            {goal && <small className="dose">{goal}</small>}
             <small>{slotReason(item.slot)}</small>
             {item.replaces && (
               <small className="warning">

@@ -1,4 +1,4 @@
-import type { SessionTemplate } from '../engines/program'
+import { isDeloadWeek, type SessionTemplate } from '../engines/program'
 import { startWorkout, type Workout } from '../engines/workout'
 import type { AppDatabase, Session } from './db'
 
@@ -27,7 +27,7 @@ export async function startSession(
     const planned = (await db.plannedSessions.where('date').aboveOrEqual(today).sortBy('date')).find(
       (s) => s.status === 'planned' && s.templateKey === template.key,
     )
-    const workout = startWorkout(template, today, now, express)
+    const workout = startWorkout(template, today, now, express, planned !== undefined && isDeloadWeek(planned.week))
     return db.sessions.add({ ...workout, ...(planned && { plannedSessionId: planned.id }) })
   })
 }

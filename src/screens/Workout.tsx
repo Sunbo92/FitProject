@@ -9,12 +9,13 @@ import { useNow } from '../components/useNow'
 import { useWakeLock } from '../components/useWakeLock'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db, type Session } from '../db/db'
-import { loadPlan } from '../db/program'
+import { loadPlan, PROFILE_ID } from '../db/program'
 import { discardSession, finishedSessions, finishSession, updateSession } from '../db/workout'
 import { elapsedSeconds, formatDuration } from '../engines/clock'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { EQUIPMENT, type Exercise } from '../engines/exercises'
 import { describeSets, WARMUP_MINUTES } from '../engines/program'
+import { formatKg, nextIncreases, prescribe, rateLastSet, suggestSet, type Target } from '../engines/progression'
 import {
   exerciseHistory,
   FEELINGS,
@@ -23,7 +24,6 @@ import {
   logSet,
   nextExercise,
   replaceExercise,
-  suggestSet,
   summarize,
   undoSet,
   usesWeight,
@@ -34,11 +34,9 @@ import {
   type Workout as WorkoutState,
 } from '../engines/workout'
 
-const kg = (value: number) => `${String(value).replace('.', ',')} kg`
-
 function describeSet(set: SetLog, exercise: Exercise): string {
   const reps = exercise.measure === 'time' ? `${set.reps} s` : `${set.reps} rép.`
-  return set.weightKg === undefined ? reps : `${kg(set.weightKg)} × ${reps}`
+  return set.weightKg === undefined ? reps : `${formatKg(set.weightKg)} × ${reps}`
 }
 
 type Change = (change: (workout: WorkoutState) => WorkoutState) => void
@@ -81,10 +79,11 @@ function FeelingChoice({ value, onSelect }: { value?: Feeling; onSelect: (feelin
   )
 }
 
-function CurrentExercise({ session, index, history, change, onNext, onSheet, onReplace }: {
+function CurrentExercise({ session, index, history, target, change, onNext, onSheet, onReplace }: {
   session: Session
   index: number
   history: SetLog[][]
+  target: Target
   change: Change
   onNext: () => void
   onSheet: () => void
@@ -94,17 +93,24 @@ function CurrentExercise({ session, index, history, change, onNext, onSheet, onR
   const exercise = EXERCISE_BY_ID.get(entry.exerciseId)!
   const loaded = usesWeight(exercise)
   const assisted = isAssisted(exercise.id)
-  const [draft, setDraft] = useState(() => suggestSet(entry, history))
+  const [draft, setDraft] = useState(() => suggestSet(exercise, entry, target))
   const [missing, setMissing] = useState(false)
   const over = entry.done.length >= entry.sets
   const last = history.at(-1)
+  // Recherche de la charge de départ : le ressenti de chaque série décide de la suivante.
+  const calibrating = loaded && target.kind === 'calibration'
+  const rate = (feeling: Feeling) => {
+    const done = entry.done.with(-1, { ...entry.done.at(-1)!, feeling })
+    change((workout) => rateLastSet(workout, index, feeling))
+    setDraft(suggestSet(exercise, { ...entry, done }, target))
+  }
 
   const validate = () => {
     unlockSound()
     if (loaded && draft.weightKg === undefined) return setMissing(true)
     const set: SetLog = { reps: draft.reps, at: Date.now(), ...(loaded && { weightKg: draft.weightKg }) }
     change((workout) => logSet(workout, index, set))
-    setDraft({ weightKg: set.weightKg, reps: set.reps })
+    setDraft(suggestSet(exercise, { ...entry, done: [...entry.done, set] }, target))
   }
   const latest = entry.done.length > 0 ? victory(entry.done, entry.done.length - 1, history, assisted) : null
   const weightLabel = assisted ? 'Aide (kg)' : exercise.equipment === 'halteres' ? 'Kg par haltère' : 'Charge (kg)'
@@ -175,11 +181,12 @@ function CurrentExercise({ session, index, history, change, onNext, onSheet, onR
         </Card>
       ) : (
         <>
-          {!last && entry.done.length === 0 && loaded && (
-            <p>
-              Première fois : commence très léger. Si {entry.range[1]} répétitions te semblent faciles, monte d’un cran à la
-              série suivante{assisted && ' (ici, monter d’un cran veut dire moins d’aide)'}.
-            </p>
+          {entry.done.length === 0 && <p className="target">{target.message}</p>}
+          {calibrating && entry.done.length > 0 && (
+            <Card title="Cette série, c’était comment ?">
+              <FeelingChoice value={entry.done.at(-1)!.feeling} onSelect={rate} />
+              <p className="hint">Facile : tu pouvais en faire 5 de plus. Dur : à peine une. La charge suivante s’adapte.</p>
+            </Card>
           )}
           {exercise.measure === 'time' && (
             <Stopwatch label="Chronométrer" onStop={(seconds) => setDraft({ ...draft, reps: seconds })} />
@@ -298,6 +305,24 @@ function Cardio({ cardio, change }: { cardio: NonNullable<WorkoutState['cardio']
   )
 }
 
+/** Charges qui montent la prochaine fois : la récompense de la séance. */
+function NextIncreases({ session, previous }: { session: Session; previous: Session[] }) {
+  const increases = nextIncreases(session, previous, EXERCISE_BY_ID)
+  if (increases.length === 0) return null
+  return (
+    <Card title="▲ La prochaine fois, tu montes">
+      <ul>
+        {increases.map(({ exerciseId, target }) => (
+          <li key={exerciseId}>
+            {EXERCISE_BY_ID.get(exerciseId)!.name} : {formatKg(target.weightKg!)}
+            {isAssisted(exerciseId) && ' d’aide'}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function Finish({ session, previous, onBack, onClose }: {
   session: Session
   previous: Session[]
@@ -337,6 +362,7 @@ function Finish({ session, previous, onBack, onClose }: {
           </ul>
         </Card>
       )}
+      <NextIncreases session={session} previous={previous} />
       <Card title="Comment était la séance ?">
         <FeelingChoice value={feeling} onSelect={setFeeling} />
       </Card>
@@ -369,7 +395,12 @@ function Finish({ session, previous, onBack, onClose }: {
 
 type View = 'auto' | 'list' | 'sheet' | 'replace' | 'finish'
 
-function Running({ session, previous, onClose }: { session: Session; previous: Session[]; onClose: () => void }) {
+function Running({ session, previous, bodyWeightKg, onClose }: {
+  session: Session
+  previous: Session[]
+  bodyWeightKg?: number
+  onClose: () => void
+}) {
   const [view, setView] = useState<View>('auto')
   const [index, setIndex] = useState(() => nextExercise(session.exercises))
   const [sheet, setSheet] = useState<string[]>([])
@@ -533,6 +564,12 @@ function Running({ session, previous, onClose }: { session: Session; previous: S
           session={session}
           index={index}
           history={exerciseHistory(previous, entry.exerciseId)}
+          target={prescribe(EXERCISE_BY_ID.get(entry.exerciseId)!, entry, {
+            sessions: previous,
+            date: session.date,
+            deload: session.deload,
+            bodyWeightKg,
+          })}
           change={change}
           onNext={goNext}
           onSheet={() => {
@@ -554,8 +591,9 @@ export function Workout({ onClose }: { onClose: () => void }) {
     return {
       session: last && last.endedAt === undefined ? last : null,
       previous: await finishedSessions(db),
+      profile: await db.profile.get(PROFILE_ID),
     }
   })
   if (!data?.session) return null
-  return <Running session={data.session} previous={data.previous} onClose={onClose} />
+  return <Running session={data.session} previous={data.previous} bodyWeightKg={data.profile?.weightKg} onClose={onClose} />
 }

@@ -7,7 +7,6 @@ import {
   nextExercise,
   replaceExercise,
   startWorkout,
-  suggestSet,
   summarize,
   undoSet,
   victory,
@@ -58,13 +57,6 @@ describe('séance', () => {
     const half = replaceExercise(logSet(started, 0, set(20, 10)), 0, other, 'reps')
     expect(half.exercises[0]).toMatchObject({ exerciseId: started.exercises[0].exerciseId, sets: 1 })
     expect(half.exercises[1]).toMatchObject({ exerciseId: 'goblet-squat', sets: 2, done: [] })
-  })
-
-  it('préremplit depuis la série précédente, sinon la dernière fois', () => {
-    const [entry] = startWorkout(template, '2001-01-01', 0, false).exercises
-    expect(suggestSet(entry, [])).toEqual({ reps: entry.range[0] })
-    expect(suggestSet(entry, [[set(30, 9)]])).toEqual({ weightKg: 30, reps: 9 })
-    expect(suggestSet({ ...entry, done: [set(35, 8)] }, [[set(30, 9)]])).toEqual({ weightKg: 35, reps: 8 })
   })
 
   it('signale records et progrès, jamais la première fois', () => {

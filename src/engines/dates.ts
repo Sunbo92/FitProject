@@ -13,6 +13,10 @@ export function addDays(isoDate: string, days: number): string {
   return new Date(Date.parse(isoDate) + days * DAY_MS).toISOString().slice(0, 10)
 }
 
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS)
+}
+
 /** 0 = lundi … 6 = dimanche. */
 export function weekday(isoDate: string): number {
   return (new Date(isoDate).getUTCDay() + 6) % 7
