@@ -72,7 +72,7 @@ const EXPRESS_EXERCISES = 3
 const EXPRESS_SETS = 2
 const DELOAD_MIN_SETS = 2
 /** Fourchettes utilisées si un remplacement change de mesure. */
-const DEFAULT_RANGE: Record<Exercise['measure'], [number, number]> = { reps: [10, 15], time: [20, 40] }
+export const DEFAULT_RANGE: Record<Exercise['measure'], [number, number]> = { reps: [10, 15], time: [20, 40] }
 /** Au-delà de ce délai sans série, la séance est considérée comme finie. */
 const IDLE_LIMIT_MS = 10 * 60_000
 /** Sur ces machines, le poids affiché aide : moins, c'est mieux. */

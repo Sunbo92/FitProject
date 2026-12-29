@@ -1,8 +1,10 @@
 import { addDays, daysBetween, weekday, WEEKDAYS } from './dates'
 import { realSessionsPerWeek, type AdaptiveNeeds } from './energy'
-import { MUSCLE_GROUPS, type Exercise, type MuscleGroup } from './exercises'
+import { MUSCLE_GROUPS, type Constraint, type Equipment, type Exercise, type MuscleGroup } from './exercises'
 import type { Goal, SessionMinutes } from './profile'
 import { SESSION_MINUTES } from './profile'
+import { isAvailable, type SessionTemplate } from './program'
+import { addSet, isTuned, MAX_SETS, removeSet, swapExercise, type TimeBudget } from './volume'
 import { weekStart } from './tracking'
 import { isAssisted, performances, usesWeight, type Workout } from './workout'
 
@@ -10,7 +12,7 @@ import { isAssisted, performances, usesWeight, type Workout } from './workout'
 // et en tire des conseils chiffrés, propres à la personne. Fonctions pures : rien n'est stocké.
 
 export type AdviceId =
-  | 'rythme-moins' | 'rythme-jour' | 'rythme-plus' | 'duree' | 'pauses' | 'cardio' | 'fatigue' | 'retard' | 'remplace' | 'pesee' | 'energie'
+  | 'rythme-moins' | 'rythme-jour' | 'rythme-plus' | 'duree' | 'pauses' | 'cardio' | 'fatigue' | 'retard' | 'trop-dur' | 'remplace' | 'pesee' | 'energie'
 
 /** Réglage que l'app peut appliquer d'un geste, avec l'accord de l'utilisateur. */
 export type AdviceAction =
@@ -19,6 +21,7 @@ export type AdviceAction =
   | { type: 'rest'; adjust: -30 | 0 | 30 }
   | { type: 'lighter' }
   | { type: 'extra-set'; group: MuscleGroup }
+  | { type: 'fewer-sets'; group: MuscleGroup }
   | { type: 'swap'; from: string; to: string }
 
 export interface Advice {
@@ -45,6 +48,11 @@ export interface AdvisorContext {
   energy?: AdaptiveNeeds
   /** Réponses déjà données aux conseils : elles les font taire un moment. */
   decisions?: Decision[]
+  /** Séances types du programme en cours : un réglage n'est proposé que s'il y est faisable. */
+  templates?: SessionTemplate[]
+  /** Matériel de la salle et zones sensibles, pour ne proposer qu'un exercice faisable. */
+  equipment?: Equipment[]
+  constraints?: Constraint[]
 }
 
 export type DecisionChoice = 'applied' | 'later'
@@ -58,6 +66,8 @@ export interface Decision {
   label: string
   /** Heure de la réponse : dit si une séance a été lancée depuis. */
   at?: number
+  /** Réglage fait par le coach en fin de bloc (`at` = fin de la séance boss), annoncé dans le bilan. */
+  auto?: boolean
 }
 
 /** « Plus tard » : le conseil revient au bout de 2 semaines. */
@@ -97,6 +107,7 @@ const HARD_SHARE = 0.5
 const PROGRESS_SESSIONS = 4
 const BEHIND_GAP = 0.08
 const AVOIDED_TIMES = 3
+export const HARD_SESSIONS = 3
 const WEIGH_IN_DAYS = 10
 
 const median = (values: number[]) => {
@@ -298,27 +309,85 @@ export function groupProgress(sessions: Workout[], library: Map<string, Exercise
     .toSorted((a, b) => b.progress - a.progress)
 }
 
-function behind({ sessions, library }: AdvisorContext): Advice | null {
+/** Durée prévue et durée réelle des dernières séances : ce qui dit s'il reste de la place pour une série. */
+export const timeBudget = (sessions: Workout[], planned: number): TimeBudget => ({ planned, real: typicalSession(sessions)?.minutes })
+
+export const groupName = (group: MuscleGroup) => MUSCLE_GROUPS[group].toLowerCase()
+export const formatProgress = percent
+
+/** Le groupe qui progresse nettement moins que le meilleur ; null si l'écart est faible ou le recul insuffisant. */
+export function laggingGroup(sessions: Workout[], library: Map<string, Exercise>): { best: GroupProgress; worst: GroupProgress } | null {
   const groups = groupProgress(sessions, library)
   if (groups.length < 2) return null
   const best = groups[0]
   const worst = groups.at(-1)!
-  if (best.progress - worst.progress < BEHIND_GAP || worst.progress > BEHIND_GAP / 2) return null
-  const name = (group: MuscleGroup) => MUSCLE_GROUPS[group].toLowerCase()
+  return best.progress - worst.progress < BEHIND_GAP || worst.progress > BEHIND_GAP / 2 ? null : { best, worst }
+}
+
+/**
+ * Groupes dont tous les exercices notés ont été jugés durs lors des 3 dernières séances où ils ont été travaillés.
+ * Séances allégées, express et boss écartées : elles ne disent rien du dosage normal.
+ */
+export function hardGroups(sessions: Workout[], library: Map<string, Exercise>): MuscleGroup[] {
+  const verdicts = new Map<MuscleGroup, boolean[]>()
+  for (const session of finished(sessions).filter((s) => !s.deload && !s.express && !s.boss)) {
+    const rated = session.exercises.filter((e) => e.feeling && e.done.length > 0)
+    for (const group of new Set(rated.flatMap((e) => library.get(e.exerciseId)?.group ?? []))) {
+      const hard = rated.filter((e) => library.get(e.exerciseId)?.group === group).every((e) => e.feeling === 'dur')
+      verdicts.set(group, [...(verdicts.get(group) ?? []), hard])
+    }
+  }
+  return [...verdicts].filter(([, list]) => list.length >= HARD_SESSIONS && list.slice(-HARD_SESSIONS).every(Boolean)).map(([group]) => group)
+}
+
+function behind({ sessions, library, templates, sessionMinutes }: AdvisorContext): Advice | null {
+  const lagging = laggingGroup(sessions, library)
+  if (!lagging) return null
+  const { best, worst } = lagging
+  const constat = `Depuis tes débuts : ${groupName(best.group)} ${percent(best.progress)} de force, ${groupName(worst.group)} ${percent(worst.progress)}. C’est normal, chaque muscle a son rythme.`
+  const advice = { id: 'retard', title: 'Tes points forts, ton point faible' } as const
+  const video = 'revois le geste en vidéo, c’est souvent là que ça se joue'
+  // Un groupe déjà jugé trop dur n'a pas besoin de volume en plus.
+  if (hardGroups(sessions, library).includes(worst.group)) return { ...advice, text: `${constat} Ce groupe te paraît déjà dur : pas de série en plus, ${video}.` }
+  const budget = timeBudget(sessions, sessionMinutes)
+  const result = templates ? addSet(templates, worst.group, library, budget) : undefined
+  if (result && !isTuned(result)) {
+    if (result.refused === 'none') return null
+    const why =
+      result.refused === 'time'
+        ? `Je lui ajouterais bien une série, mais tes séances durent déjà ${budget.real ?? sessionMinutes} minutes pour ${sessionMinutes} prévues`
+        : `Ce groupe est déjà à ${MAX_SETS} séries, le maximum que je donne`
+    return { ...advice, text: `${constat} ${why} : ${video}.` }
+  }
   return {
-    id: 'retard',
-    title: 'Tes points forts, ton point faible',
-    text: `Depuis tes débuts : ${name(best.group)} ${percent(best.progress)} de force, ${name(worst.group)} ${percent(worst.progress)}. C’est normal, chaque muscle a son rythme. Pour relancer ce groupe, je peux lui ajouter une série par séance ; revois aussi le geste en vidéo, c’est souvent là que ça se joue.`,
+    ...advice,
+    text: `${constat} Pour relancer ce groupe, je peux lui ajouter une série par séance ; ${video}.`,
     action: { type: 'extra-set', group: worst.group },
     actionLabel: 'Ajouter une série',
   }
 }
 
-/** Un exercice du programme remplacé ou passé presque à chaque fois : le coach l'apprend. */
-function avoided({ sessions, library }: AdvisorContext): Advice | null {
-  const done = finished(sessions)
+function tooHard({ sessions, library, templates }: AdvisorContext): Advice | null {
+  const group = hardGroups(sessions, library).find((g) => !templates || isTuned(removeSet(templates, g, library)))
+  if (!group) return null
+  return {
+    id: 'trop-dur',
+    title: 'Un groupe qui sature',
+    text: `Tu as jugé tes exercices du groupe ${groupName(group)} durs ${HARD_SESSIONS} séances de suite. Plutôt que de forcer, je te propose une série de moins sur ce groupe : tu récupères mieux, et tes charges repartent.`,
+    action: { type: 'fewer-sets', group },
+    actionLabel: 'Retirer une série',
+  }
+}
+
+export interface AvoidedExercise { from: string; to: string; times: number; kind: 'replaced' | 'skipped' }
+
+/**
+ * Exercices du programme remplacés (toujours par le même) ou passés à chaque fois, sur les 8 dernières séances.
+ * Pour un exercice passé, `to` est un exercice équivalent, faisable seul avec le matériel de la salle.
+ */
+export function avoidedExercises({ sessions, library, templates, equipment, constraints = [] }: Pick<AdvisorContext, 'sessions' | 'library' | 'templates' | 'equipment' | 'constraints'>): AvoidedExercise[] {
   const seen = new Map<string, { replacedBy: string[]; skipped: number; kept: number }>()
-  for (const session of done.slice(-8)) {
+  for (const session of finished(sessions).slice(-8)) {
     for (const entry of session.exercises) {
       const planned = entry.replacedId ?? entry.exerciseId
       const stats = seen.get(planned) ?? { replacedBy: [], skipped: 0, kept: 0 }
@@ -328,35 +397,48 @@ function avoided({ sessions, library }: AdvisorContext): Advice | null {
       seen.set(planned, stats)
     }
   }
-  for (const [id, { replacedBy, skipped, kept }] of seen) {
-    const exercise = library.get(id)
+  // Un exercice déjà sorti du programme n'a plus rien à changer.
+  const swappable = (from: string, to: string) => !templates || isTuned(swapExercise(templates, from, to, library))
+  const usable = (exercise: Exercise) =>
+    !exercise.spotter && (!equipment || isAvailable(exercise, { equipment })) && !exercise.contraindications.some((c) => constraints.includes(c))
+  const found: AvoidedExercise[] = []
+  for (const [from, { replacedBy, skipped, kept }] of seen) {
+    const exercise = library.get(from)
     if (!exercise || kept > 0) continue
     if (replacedBy.length >= AVOIDED_TIMES) {
       const to = replacedBy.at(-1)!
-      const other = library.get(to)
-      if (!other || !replacedBy.every((item) => item === to)) continue
-      return {
-        id: 'remplace',
-        title: 'J’ai compris ta préférence',
-        text: `Tu as remplacé « ${exercise.name} » par « ${other.name} » ${replacedBy.length} fois de suite. Inutile de le refaire à chaque séance : je peux l’inscrire à ta place dans le programme.`,
-        action: { type: 'swap', from: id, to },
-        actionLabel: 'Mettre à jour le programme',
-      }
-    }
-    if (skipped >= AVOIDED_TIMES) {
-      const to = exercise.substitutes?.find((item) => library.has(item))
-      const other = to && library.get(to)
-      if (!to || !other) continue
-      return {
-        id: 'remplace',
-        title: 'Un exercice que tu évites',
-        text: `Tu as passé « ${exercise.name} » ${skipped} fois de suite. S’il ne te convient pas, changeons-le plutôt que de laisser un trou dans ta séance : « ${other.name} » travaille les mêmes muscles.`,
-        action: { type: 'swap', from: id, to },
-        actionLabel: `Essayer « ${other.name} »`,
-      }
+      if (library.has(to) && replacedBy.every((item) => item === to) && swappable(from, to)) found.push({ from, to, times: replacedBy.length, kind: 'replaced' })
+    } else if (skipped >= AVOIDED_TIMES) {
+      const to = exercise.substitutes?.find((item) => library.has(item) && usable(library.get(item)!) && swappable(from, item))
+      if (to) found.push({ from, to, times: skipped, kind: 'skipped' })
     }
   }
-  return null
+  return found
+}
+
+/** Un exercice du programme remplacé ou passé presque à chaque fois : le coach l'apprend. */
+function avoided(context: AdvisorContext): Advice | null {
+  const [first] = avoidedExercises(context)
+  if (!first) return null
+  const { from, to, times, kind } = first
+  const exercise = context.library.get(from)!
+  const other = context.library.get(to)!
+  const action = { type: 'swap', from, to } as const
+  return kind === 'replaced'
+    ? {
+        id: 'remplace',
+        title: 'J’ai compris ta préférence',
+        text: `Tu as remplacé « ${exercise.name} » par « ${other.name} » ${times} fois de suite. Inutile de le refaire à chaque séance : je peux l’inscrire à ta place dans le programme.`,
+        action,
+        actionLabel: 'Mettre à jour le programme',
+      }
+    : {
+        id: 'remplace',
+        title: 'Un exercice que tu évites',
+        text: `Tu as passé « ${exercise.name} » ${times} fois de suite. S’il ne te convient pas, changeons-le plutôt que de laisser un trou dans ta séance : « ${other.name} » travaille les mêmes muscles.`,
+        action,
+        actionLabel: `Essayer « ${other.name} »`,
+      }
 }
 
 function weighIn({ weighIns, today, goal, sessions }: AdvisorContext): Advice | null {
@@ -384,7 +466,7 @@ function energyAdvice({ energy }: AdvisorContext): Advice | null {
 export function advise(context: AdvisorContext): Advice[] {
   // Fatigue et rythme passent avant tout : ils décident si la personne continue à venir.
   const muted = mutedAdvice(context.decisions ?? [], context.today)
-  return [fatigue, rhythm, energyAdvice, duration, avoided, cardio, behind, weighIn]
+  return [fatigue, rhythm, energyAdvice, duration, tooHard, avoided, cardio, behind, weighIn]
     .flatMap((rule) => rule(context) ?? [])
     .filter((advice) => !muted.has(advice.id))
 }

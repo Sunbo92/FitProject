@@ -106,7 +106,7 @@ export function KnowledgePage({ plan, today, onBack }: { plan: CurrentPlan; toda
           <ul>
             {data.decisions.map((decision) => (
               <li key={decision.id}>
-                {formatDate(decision.date)} · {decision.choice === 'applied' ? 'Appliqué' : 'Remis à plus tard'}
+                {formatDate(decision.date)} · {decision.auto ? 'Réglé en fin de bloc' : decision.choice === 'applied' ? 'Appliqué' : 'Remis à plus tard'}
                 <br />
                 <small>{decision.label}</small>
               </li>

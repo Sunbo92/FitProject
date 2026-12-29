@@ -2,6 +2,7 @@ import type { SessionTemplate } from '../engines/program'
 import { sessionLoad } from '../engines/recovery'
 import { startWorkout, type Form, type Workout } from '../engines/workout'
 import type { AppDatabase, Session } from './db'
+import { tuneAtBlockEnd } from './decisions'
 import { postponeSession, PROFILE_ID } from './program'
 import { loadRecovery } from './recovery'
 
@@ -53,12 +54,14 @@ export async function finishSession(
   now: number,
   answers: Pick<Workout, 'feeling' | 'calories'>,
 ): Promise<void> {
-  await db.transaction('rw', [db.sessions, db.plannedSessions, db.profile], async () => {
+  await db.transaction('rw', [db.sessions, db.plannedSessions, db.profile, db.programs, db.decisions], async () => {
     const session = await db.sessions.get(id)
     if (!session) return
     const next: Session = { ...session, ...answers, endedAt: now }
     delete next.rest
     await db.sessions.put(next)
+    // Le boss ferme le bloc : le dosage par muscle est réévalué pour le suivant.
+    if (session.boss && session.endedAt === undefined) await tuneAtBlockEnd(db, session.date, now)
     if (session.plannedSessionId !== undefined) {
       await db.plannedSessions.update(session.plannedSessionId, { status: 'done', date: session.date })
       // Séance rattrapée le jour d'une autre : celle-ci passe au jour choisi suivant.

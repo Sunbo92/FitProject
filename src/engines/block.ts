@@ -1,6 +1,11 @@
+import {
+  avoidedExercises, formatProgress, groupName, groupProgress, HARD_SESSIONS, hardGroups, laggingGroup, mutedAdvice, timeBudget,
+  type AdviceId, type AdvisorContext,
+} from './advisor'
 import type { Exercise } from './exercises'
 import { sessionReports } from './game'
-import { BLOCK_WEEKS } from './program'
+import { BLOCK_WEEKS, type SessionTemplate, type Tuning } from './program'
+import { isTuned, joinChanges, tune } from './volume'
 import { exercisePoints, unitOf, type BodyMeasures, type Unit } from './tracking'
 import type { Workout } from './workout'
 
@@ -75,14 +80,70 @@ export function blockReport(sessions: Workout[], measures: Measures, bossAt: num
   }
 }
 
-/** Ce que l'app fait ensuite. N'annonce que des réglages réellement appliqués. */
-export function nextBlockSettings({ report, programOver, weeklyGoal, freeWeights }: {
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+export interface BlockTuning {
+  /** Conseil auquel ce réglage répond : il se tait ensuite un moment. */
+  adviceId: AdviceId
+  tuning: Tuning
+  /** La raison, avec les chiffres de la personne, puis ce qui change. */
+  label: string
+}
+
+/**
+ * Dosage réévalué en fin de bloc, sur les séances types : une série de moins pour un groupe jugé dur 3 séances de suite,
+ * une série de plus pour le groupe en retard si la durée réelle le permet, et un remplacement fait à chaque séance inscrit
+ * au programme. Un conseil remis à plus tard ou déjà appliqué récemment n'est pas rejoué.
+ */
+export function blockTunings(
+  context: Pick<AdvisorContext, 'today' | 'sessions' | 'library' | 'sessionMinutes' | 'decisions' | 'equipment' | 'constraints'> & { templates: SessionTemplate[] },
+): { templates: SessionTemplate[]; applied: BlockTuning[] } {
+  const { sessions, library, sessionMinutes, today, decisions = [] } = context
+  const muted = mutedAdvice(decisions, today)
+  const budget = timeBudget(sessions, sessionMinutes)
+  const applied: BlockTuning[] = []
+  let { templates } = context
+  const attempt = (adviceId: AdviceId, tuning: Tuning, label: (changes: string) => string) => {
+    if (muted.has(adviceId)) return
+    const result = tune(templates, tuning, library, budget)
+    if (!isTuned(result)) return
+    templates = result.templates
+    applied.push({ adviceId, tuning, label: label(joinChanges(result.changes)) })
+  }
+
+  const hard = hardGroups(sessions, library)
+  for (const group of hard) {
+    attempt('trop-dur', { type: 'sets', group, delta: -1 }, (changes) =>
+      `${capital(groupName(group))} : exercices jugés durs ${HARD_SESSIONS} séances de suite. ${changes}, pour mieux récupérer.`)
+  }
+  const lagging = laggingGroup(sessions, library)
+  if (lagging && !hard.includes(lagging.worst.group)) {
+    const { best, worst } = lagging
+    attempt('retard', { type: 'sets', group: worst.group, delta: 1 }, (changes) =>
+      `${capital(groupName(worst.group))} en retard : ${formatProgress(worst.progress)} de force, contre ${formatProgress(best.progress)} pour ${groupName(best.group)}. ${changes}.`)
+  }
+  for (const { from, to, times, kind } of avoidedExercises({ ...context, templates })) {
+    // Un exercice seulement passé se change avec l'accord de la personne : le conseil le propose.
+    if (kind !== 'replaced') continue
+    attempt('remplace', { type: 'swap', from, to }, () =>
+      `Tu as remplacé « ${library.get(from)!.name} » par « ${library.get(to)!.name} » ${times} fois de suite : il est maintenant inscrit dans ton programme.`)
+  }
+  return { templates, applied }
+}
+
+/** Ce que l'app fait ensuite : uniquement des réglages réellement appliqués, expliqués avec les chiffres du bloc. */
+export function nextBlockSettings({ report, programOver, weeklyGoal, freeWeights, tunings, sessions, library }: {
   report: BlockReport
   /** Le boss fermait la dernière semaine du programme. */
   programOver: boolean
   weeklyGoal: number
   /** Assez de séances pour que le prochain programme propose les poids libres. */
   freeWeights: boolean
+  /** Réglages faits à la fin de ce bloc (`BlockTuning.label`). */
+  tunings: string[]
+  /** Séances terminées jusqu'au boss de ce bloc. */
+  sessions: Workout[]
+  library: Map<string, Exercise>
 }): string[] {
   const lines = programOver
     ? [
@@ -92,11 +153,27 @@ export function nextBlockSettings({ report, programOver, weeklyGoal, freeWeights
           : 'Le nouveau programme reste sur des mouvements guidés, le temps d’engranger encore quelques séances.',
       ]
     : [`Même programme pour ${BLOCK_WEEKS} semaines de plus : tu repars de tes charges actuelles.`]
-  lines.push('Les charges continuent de monter quand tu atteins le haut de la fourchette.')
-  if (!programOver) lines.push(`La ${BLOCK_WEEKS}e semaine sera allégée et se termine par un nouveau boss.`)
-  if (report.sessions < weeklyGoal * BLOCK_WEEKS * 0.75) {
-    lines.push('Priorité du bloc : venir. Les jours chargés, la version express de 20 minutes compte.')
+
+  lines.push(...tunings)
+  const groups = groupProgress(sessions, library)
+  const lagging = laggingGroup(sessions, library)
+  if (tunings.length > 0) {
+    // Les réglages parlent d'eux-mêmes.
+  } else if (groups.length < 2) {
+    lines.push('Pas encore assez de recul pour doser tes séries muscle par muscle : il me faut 4 séances sur un même exercice, dans deux groupes.')
+  } else if (lagging) {
+    const { best, worst } = lagging
+    lines.push(`${capital(groupName(worst.group))} en retard (${formatProgress(worst.progress)} de force, contre ${formatProgress(best.progress)} pour ${groupName(best.group)}), mais pas de série en plus cette fois. Revois le geste en vidéo, c’est souvent là que ça se joue.`)
+  } else {
+    lines.push(`Tes groupes progressent à un rythme proche (de ${formatProgress(groups.at(-1)!.progress)} à ${formatProgress(groups[0].progress)} de force) : je garde le même nombre de séries partout.`)
   }
-  lines.push('Tes repères dans Repas suivent ta dernière pesée.')
+
+  const expected = weeklyGoal * BLOCK_WEEKS
+  const count = `${report.sessions} séance${report.sessions > 1 ? 's' : ''} pour ${expected} prévues`
+  lines.push(
+    report.sessions < expected * 0.75
+      ? `${count} : la priorité du prochain bloc, c’est de venir. Les jours chargés, la version express de 20 minutes compte.`
+      : `${count} : le rythme est tenu, on garde le même.`,
+  )
   return lines
 }

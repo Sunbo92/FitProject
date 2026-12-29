@@ -4,6 +4,7 @@ import { sameTraining, type Profile } from '../engines/profile'
 import { isKnown, loadedExercises, needsCalibration } from '../engines/loads'
 import { CALIBRATION_KEY, calibrationParts, generateCalendar, generateProgram, isGuidedPhase, needsSpotter } from '../engines/program'
 import { shiftDates } from '../engines/schedule'
+import { retune } from '../engines/volume'
 import type { AppDatabase, PlannedSession, Program } from './db'
 import { latestWeight } from './tracking'
 
@@ -106,7 +107,10 @@ export async function createProgram(db: AppDatabase, profile: Profile, today: st
     const earliest = doneToday ? addDays(today, 1) : today
     const start = startDate > earliest ? startDate : earliest
 
-    const program = generateProgram(profile, EXERCISE_BY_ID, start, isGuidedPhase(await db.sessions.filter((s) => s.endedAt !== undefined).count()))
+    const generated = generateProgram(profile, EXERCISE_BY_ID, start, isGuidedPhase(await db.sessions.filter((s) => s.endedAt !== undefined).count()))
+    // Séries dosées et exercices remplacés sur le programme d'avant : on les garde quand ils ont encore un sens.
+    const previous = await db.programs.orderBy('id').last()
+    const program = { ...generated, ...(previous?.tuning && retune(generated.templates, previous.tuning, EXERCISE_BY_ID, profile.sessionMinutes)) }
     const programId = await db.programs.add(program)
     await db.plannedSessions.bulkAdd(
       generateCalendar(program, profile.trainingDays).map((entry) => ({ ...entry, programId })),

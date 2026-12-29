@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
-import { advise, groupProgress, mutedAdvice, realRhythm, typicalSession, type AdvisorContext, type Decision, type DecisionChoice } from './advisor'
+import { advise, groupProgress, hardGroups, mutedAdvice, realRhythm, typicalSession, type AdvisorContext, type Decision, type DecisionChoice } from './advisor'
 import { addDays } from './dates'
+import { generateProgram } from './program'
 import type { Feeling, Workout } from './workout'
 
 // Lundi.
@@ -116,6 +117,45 @@ describe('ce que le coach apprend', () => {
   it('propose un autre exercice à la place de celui qui est toujours passé', () => {
     const advice = advise(context(weeksOf([0, 2, 4], { skipped: true }))).find((a) => a.id === 'remplace')!
     expect(advice.action).toEqual({ type: 'swap', from: 'chest-press', to: 'pompes-inclinees' })
+  })
+
+  const { templates } = generateProgram(
+    { goal: 'perte', trainingDays: [0, 2, 4], sessionMinutes: 60, equipment: ['machine', 'poulie', 'halteres', 'cardio'], constraints: [] },
+    EXERCISE_BY_ID,
+    DAY_ONE,
+  )
+
+  it('ne propose une série de plus que si la durée réelle le permet', () => {
+    const history = (minutes: number) => [
+      ...[0, 7, 14, 21, 28].map((day, i) => session(day, { weightKg: 40 + 5 * i, minutes })),
+      ...[2, 9, 16, 23, 30].map((day) => session(day, { exerciseId: 'rowing-machine', weightKg: 40, minutes })),
+    ]
+    const retard = (minutes: number) => advise(context(history(minutes), { templates })).find((a) => a.id === 'retard')!
+    expect(retard(55).action).toEqual({ type: 'extra-set', group: 'dos' })
+    expect(retard(64).action).toBeUndefined()
+    expect(retard(64).text).toContain('tes séances durent déjà 64 minutes pour 60 prévues')
+  })
+
+  it('propose une série de moins au groupe jugé dur 3 séances de suite', () => {
+    const hard = [0, 2, 4].map((day) => session(day, { feeling: 'dur' }))
+    expect(hardGroups(hard, EXERCISE_BY_ID)).toEqual(['pectoraux'])
+    expect(hardGroups([...hard, session(7, { feeling: 'correct' })], EXERCISE_BY_ID)).toEqual([])
+    expect(hardGroups(hard.slice(1), EXERCISE_BY_ID)).toEqual([])
+    const advice = advise(context(weeksOf([0, 2, 4], { feeling: 'dur' }), { templates })).find((a) => a.id === 'trop-dur')!
+    expect(advice.action).toEqual({ type: 'fewer-sets', group: 'pectoraux' })
+    expect(advice.text).toContain('pectoraux durs 3 séances de suite')
+  })
+
+  it('ne propose plus un remplacement déjà inscrit au programme, ni un exercice infaisable', () => {
+    const replaced = weeksOf([0, 2, 4], { exerciseId: 'pompes-inclinees', replacedId: 'chest-press' })
+    const without = templates.map((t) => ({ ...t, exercises: t.exercises.filter((e) => e.exerciseId !== 'chest-press') }))
+    expect(ids(advise(context(replaced, { templates: without })))).not.toContain('remplace')
+    // Les pompes sont déjà dans la séance : le coach passe au remplaçant suivant, s'il est faisable dans cette salle.
+    const both = templates.map((t) => ({ ...t, exercises: t.exercises.map((e) => (e.slot === 'gainage' ? { ...e, exerciseId: 'pompes-inclinees' } : e)) }))
+    const skipped = (equipment: AdvisorContext['equipment']) =>
+      advise(context(weeksOf([0, 2, 4], { skipped: true }), { templates: both, equipment })).find((a) => a.id === 'remplace')
+    expect(skipped(['machine'])?.action).toEqual({ type: 'swap', from: 'chest-press', to: 'pec-deck' })
+    expect(skipped([])).toBeUndefined()
   })
 
   it('reprend la décision sur les calories', () => {

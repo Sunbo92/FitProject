@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
-import { blockReport, nextBlockSettings } from './block'
+import { blockReport, blockTunings, nextBlockSettings } from './block'
+import { generateProgram } from './program'
 import type { Workout } from './workout'
 
 const session = (date: string, weightKg: number, boss = false): Workout => {
@@ -32,8 +33,55 @@ describe('bilan de fin de bloc', () => {
   })
 
   it('annonce la suite selon la place dans le programme', () => {
-    const lines = (programOver: boolean) => nextBlockSettings({ report: report(3), programOver, weeklyGoal: 2, freeWeights: true }).join(' ')
-    expect(lines(false)).toMatch(/Même programme.*Priorité du bloc : venir/)
+    const lines = (programOver: boolean, tunings: string[] = []) =>
+      nextBlockSettings({ report: report(3), programOver, weeklyGoal: 2, freeWeights: true, tunings, sessions, library: EXERCISE_BY_ID }).join(' ')
+    expect(lines(false)).toMatch(/Même programme.*Pas encore assez de recul.*2 séances pour 8 prévues : la priorité du prochain bloc, c’est de venir/)
     expect(lines(true)).toMatch(/Crée la suite.*poids libres/)
+    expect(lines(false, ['Dos en retard.'])).toMatch(/Même programme.*Dos en retard\. 2 séances/)
+  })
+
+  describe('dosage réévalué', () => {
+    const { templates } = generateProgram(
+      { goal: 'perte', trainingDays: [0, 2, 4], sessionMinutes: 60, equipment: ['machine', 'poulie', 'halteres', 'cardio'], constraints: [] },
+      EXERCISE_BY_ID,
+      '2027-01-01',
+    )
+    const DAY = 86_400_000
+    const work = (day: number, exerciseId: string, weightKg: number, more: Partial<Workout['exercises'][number]> = {}): Workout => {
+      const at = Date.parse('2027-01-01') + day * DAY
+      return {
+        date: new Date(at).toISOString().slice(0, 10), name: '', templateKey: '', express: false, startedAt: at, endedAt: at + 50 * 60_000,
+        exercises: [{ exerciseId, slot: 'pectoraux', sets: 3, range: [8, 12], restSeconds: 120, done: [{ weightKg, reps: 10, at }], ...more }],
+      }
+    }
+    const history = [
+      ...[0, 7, 14, 21].map((day, i) => work(day, 'chest-press', 40 + 5 * i)),
+      ...[2, 9, 16, 23].map((day) => work(day, 'rowing-machine', 40)),
+      ...[4, 11, 18].map((day) => work(day, 'presse-cuisses', 80, { feeling: 'dur' })),
+      ...[17, 20, 22].map((day) => work(day, 'elevations-laterales', 4, { replacedId: 'shoulder-press-machine' })),
+    ]
+    const tunings = (decisions: Parameters<typeof blockTunings>[0]['decisions'] = []) =>
+      blockTunings({ today: '2027-01-25', sessions: history, library: EXERCISE_BY_ID, sessionMinutes: 60, templates, decisions })
+
+    it('retire, ajoute et remplace, chaque fois avec les chiffres', () => {
+      const { applied, templates: next } = tunings()
+      expect(applied.map((a) => a.tuning)).toEqual([
+        { type: 'sets', group: 'jambes', delta: -1 },
+        { type: 'sets', group: 'dos', delta: 1 },
+        { type: 'swap', from: 'shoulder-press-machine', to: 'elevations-laterales' },
+      ])
+      expect(applied[0].label).toMatch(/^Jambes et fessiers : exercices jugés durs 3 séances de suite\. Leg curl assis passe de 3 à 2 séries et Leg extension passe de 3 à 2 séries, pour mieux récupérer\.$/)
+      expect(applied[1].label).toMatch(/^Dos en retard : \+0 % de force, contre \+\d+ % pour pectoraux\. Rowing machine poitrine appuyée passe de 3 à 4 séries/)
+      expect(applied[2].label).toContain('3 fois de suite')
+      const all = next.flatMap((t) => t.exercises)
+      expect(all.find((e) => e.exerciseId === 'leg-curl-assis')!.sets).toBe(2)
+      expect(all.find((e) => e.exerciseId === 'presse-cuisses')!.sets).toBe(3)
+      expect(all.some((e) => e.exerciseId === 'shoulder-press-machine')).toBe(false)
+    })
+
+    it('respecte un « plus tard » récent', () => {
+      const later = [{ date: '2027-01-20', adviceId: 'retard' as const, choice: 'later' as const, label: '' }]
+      expect(tunings(later).applied.map((a) => a.adviceId)).toEqual(['trop-dur', 'remplace'])
+    })
   })
 })

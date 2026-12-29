@@ -24,11 +24,16 @@ export function BlockReportView({ sessionId, onClose }: { sessionId: number; onC
     const planned = boss.plannedSessionId === undefined ? undefined : await db.plannedSessions.get(boss.plannedSessionId)
     const program = planned && (await db.programs.get(planned.programId))
     const plan = await loadPlan(db, toIsoDate(new Date()))
+    // Réglages que le coach a faits en fermant ce bloc, notés à l'heure de fin du boss.
+    const tunings = (await db.decisions.toArray()).filter((d) => d.auto && d.at === boss.endedAt).map((d) => d.label)
     const next = nextBlockSettings({
       report,
       programOver: Boolean(program && planned.week >= program.weeks),
       weeklyGoal: plan?.profile.trainingDays.length ?? 2,
       freeWeights: !isGuidedPhase(sessions.length),
+      tunings,
+      sessions: sessions.filter((s) => s.startedAt <= boss.startedAt),
+      library: EXERCISE_BY_ID,
     })
     return { report, next }
   }, [sessionId])

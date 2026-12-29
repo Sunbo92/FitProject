@@ -59,7 +59,9 @@ export function CoachAdvice({ profile, needs, today }: { profile: Profile; needs
   const days = profile.trainingDays.join()
   const [applied, setApplied] = useState<string>()
   const advices = useLiveQuery(async () => {
-    const [sessions, measures, decisions] = await Promise.all([db.sessions.toArray(), db.measures.toArray(), db.decisions.toArray()])
+    const [sessions, measures, decisions, program] = await Promise.all([
+      db.sessions.toArray(), db.measures.toArray(), db.decisions.toArray(), db.programs.orderBy('id').last(),
+    ])
     return advise({
       today,
       goal: profile.goal,
@@ -70,8 +72,11 @@ export function CoachAdvice({ profile, needs, today }: { profile: Profile; needs
       library: EXERCISE_BY_ID,
       energy: needs,
       decisions,
+      templates: program?.templates,
+      equipment: profile.equipment,
+      constraints: profile.constraints,
     })
-  }, [today, days, profile.goal, profile.sessionMinutes, needs?.note])
+  }, [today, days, profile.goal, profile.sessionMinutes, needs?.note, profile.equipment.join(), profile.constraints.join()])
   if (!advices || (advices.length === 0 && !applied)) return null
   return (
     <Card title="Ce que j’ai remarqué">

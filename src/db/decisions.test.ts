@@ -73,9 +73,50 @@ describe('appliquer un conseil', () => {
     expect((await db.sessions.get(second))!.deload).toBeUndefined()
   })
 
-  it('laisse les autres actions à plus tard', () => {
-    expect(canApply({ type: 'extra-set', group: 'jambes' })).toBe(false)
+  const sets = async (db: AppDatabase, exerciseId: string) =>
+    (await loadPlan(db, TODAY))!.program.templates.flatMap((t) => t.exercises).find((e) => e.exerciseId === exerciseId)?.sets
+
+  it('série en plus et remplacement : les séances types changent, le programme et son calendrier restent', async () => {
+    const db = await open('volume')
+    const before = (await loadPlan(db, TODAY))!
+    const extra: Advice & { action: ApplicableAction } = { id: 'retard', title: '', text: '', action: { type: 'extra-set', group: 'pectoraux' } }
+    expect(await applyAdvice(db, extra, TODAY)).toBe('Développé à la machine passe de 3 à 4 séries')
+    const swap: Advice & { action: ApplicableAction } = { id: 'remplace', title: '', text: '', action: { type: 'swap', from: 'chest-press', to: 'pompes-inclinees' } }
+    await applyAdvice(db, swap, TODAY)
+    const plan = (await loadPlan(db, TODAY))!
+    expect(plan.program.id).toBe(before.program.id)
+    expect(plan.upcoming.map((s) => s.date)).toEqual(before.upcoming.map((s) => s.date))
+    expect(await sets(db, 'chest-press')).toBeUndefined()
+    expect(await sets(db, 'pompes-inclinees')).toBe(4)
+    expect((await db.decisions.toArray()).map((d) => d.adviceId)).toEqual(['retard', 'remplace'])
+    await expect(applyAdvice(db, extra, TODAY)).rejects.toThrow()
+
+    // Un programme recalculé garde ces réglages.
+    await applyAdvice(db, advice({ type: 'days', days: [0, 2] }), TODAY)
+    expect((await loadPlan(db, TODAY))!.program.id).not.toBe(before.program.id)
+    expect(await sets(db, 'pompes-inclinees')).toBe(4)
     expect(canApply(undefined)).toBe(false)
+  })
+
+  it('fin de bloc : le boss terminé, le coach dose les séries et le note pour le bilan', async () => {
+    const db = await open('bloc')
+    const day = 86_400_000
+    const work = (at: number, exerciseId: string, weightKg: number, boss = false) => ({
+      date: TODAY, name: '', templateKey: '', express: false, startedAt: at, ...(!boss && { endedAt: at + 40 * 60_000 }), ...(boss && { boss }),
+      exercises: [{ exerciseId, slot: 'pectoraux' as const, sets: 3, range: [8, 12] as [number, number], restSeconds: 120, done: [{ weightKg, reps: 10, at }] }],
+    })
+    await db.sessions.bulkAdd([
+      ...[0, 2, 4, 6].map((n) => work(n * day, 'chest-press', 40 + 5 * n)),
+      ...[1, 3, 5, 7].map((n) => work(n * day, 'rowing-machine', 40)),
+    ])
+    const boss = await db.sessions.add(work(8 * day, 'chest-press', 75, true))
+    await finishSession(db, boss, 8 * day + 1000, {})
+    expect(await sets(db, 'rowing-machine')).toBe(4)
+    expect(await db.decisions.toArray()).toMatchObject([{ adviceId: 'retard', choice: 'applied', auto: true, at: 8 * day + 1000 }])
+    expect((await db.programs.orderBy('id').last())!.tuning).toEqual([{ type: 'sets', group: 'dos', delta: 1 }])
+    // Terminer deux fois ne règle pas deux fois.
+    await finishSession(db, boss, 8 * day + 2000, {})
+    expect(await db.decisions.count()).toBe(1)
   })
 
   it('le journal suit la sauvegarde', async () => {

@@ -1,5 +1,5 @@
 import { addDays, weekday } from './dates'
-import type { Constraint, Exercise } from './exercises'
+import type { Constraint, Exercise, MuscleGroup } from './exercises'
 import type { Goal, TrainingSettings } from './profile'
 
 // Moteur de programme : mêmes réponses, même programme. Aucun hasard, aucun accès à la base.
@@ -10,7 +10,7 @@ export const BLOCK_WEEKS = 4
 /** Nombre de séances faites avant de proposer les poids libres (8 semaines à 2 séances). */
 const GUIDED_SESSIONS = 16
 export const WARMUP_MINUTES = 5
-const SECONDS_PER_SET = 40
+export const SECONDS_PER_SET = 40
 /** Trouver la machine, la régler, lire la consigne. */
 const SETUP_SECONDS = 90
 const MIN_EXERCISES = 4
@@ -43,9 +43,14 @@ export interface Program {
   weeks: number
   /** Machines guidées en priorité, pour apprendre les gestes. */
   guided: boolean
-  /** Séances types, à enchaîner dans l'ordre puis en boucle. */
+  /** Séances types, à enchaîner dans l'ordre puis en boucle. Les réglages de `tuning` y sont déjà appliqués. */
   templates: SessionTemplate[]
+  /** Retouches faites depuis la création, dans l'ordre : rejouées quand le programme est recalculé. */
+  tuning?: Tuning[]
 }
+
+/** Retouche des séances types : une série de plus ou de moins pour un groupe, ou un exercice remplacé (`engines/volume`). */
+export type Tuning = { type: 'sets'; group: MuscleGroup; delta: 1 | -1 } | { type: 'swap'; from: string; to: string }
 
 export interface CalendarEntry {
   date: string
@@ -241,6 +246,10 @@ export function estimateMinutes(exercises: ProgramExercise[], cardioMinutes: num
   return Math.round(WARMUP_MINUTES + seconds / 60 + cardioMinutes)
 }
 
+/** Faisable seul, avec le matériel de la salle. */
+export const isAvailable = (exercise: Exercise, { equipment }: Pick<TrainingSettings, 'equipment'>) =>
+  !exercise.spotter && (exercise.equipment === 'poids-du-corps' || equipment.includes(exercise.equipment))
+
 function buildTemplate(
   blueprint: Blueprint,
   settings: TrainingSettings,
@@ -250,8 +259,7 @@ function buildTemplate(
   const dosage = DOSAGE[settings.goal]
   const used = new Set<string>()
   const blockedBy = (exercise: Exercise) => exercise.contraindications.filter((c) => settings.constraints.includes(c))
-  const available = (exercise: Exercise) =>
-    !exercise.spotter && (exercise.equipment === 'poids-du-corps' || settings.equipment.includes(exercise.equipment))
+  const available = (exercise: Exercise) => isAvailable(exercise, settings)
 
   function pick(slotId: SlotId): ProgramExercise | null {
     const slot: Slot = SLOTS[slotId]
