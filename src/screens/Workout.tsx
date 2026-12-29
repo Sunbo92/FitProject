@@ -30,7 +30,7 @@ import { sessionAfter } from '../engines/schedule'
 import { RANKS, XP, type GameData } from '../engines/game'
 import { hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
 import { stepOf, TRIAL_REPS, type Load } from '../engines/loads'
-import { formatKg, nextIncreases, prescribe, suggestSet, type Target } from '../engines/progression'
+import { formatKg, nextIncreases, prescribe, adaptSet, type Target } from '../engines/progression'
 import {
   exerciseHistory,
   isAssisted,
@@ -156,7 +156,8 @@ function CurrentExercise({ session, index, history, settings, load, target, chan
   const exercise = EXERCISE_BY_ID.get(entry.exerciseId)!
   const loaded = usesWeight(exercise)
   const assisted = isAssisted(exercise.id)
-  const [draft, setDraft] = useState(() => suggestSet(entry, target))
+  const suggest = (item: ExerciseLog) => adaptSet(exercise, item, target, load?.step)
+  const [draft, setDraft] = useState(() => suggest(entry))
   const [missing, setMissing] = useState(false)
   const over = entry.done.length >= entry.sets
   const last = history.at(-1)
@@ -168,9 +169,9 @@ function CurrentExercise({ session, index, history, settings, load, target, chan
     if (loaded && draft.weightKg === undefined) return setMissing(true)
     const set: SetLog = { reps: draft.reps, at: Date.now(), ...(loaded && { weightKg: draft.weightKg }) }
     change((workout) => logSet(workout, index, set))
-    setDraft(suggestSet({ ...entry, done: [...entry.done, set] }, target))
+    setDraft(suggest({ ...entry, done: [...entry.done, set] }))
   }
-  const next = suggestSet(entry, target)
+  const next = suggest(entry)
   const skip = () => {
     change((workout) => ({
       ...workout,
@@ -273,6 +274,7 @@ function CurrentExercise({ session, index, history, settings, load, target, chan
               </strong>
             </p>
             {!previousSet && <p>{target.message}</p>}
+            {next.note && <p role="status">{next.note}</p>}
             {!last && !previousSet && (
               <p>
                 {loaded && 'Si ce poids n’existe pas, prends le plus proche et corrige-le en bas. '}

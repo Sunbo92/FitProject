@@ -1,0 +1,344 @@
+import { addDays, daysBetween, weekday, WEEKDAYS } from './dates'
+import type { AdaptiveNeeds } from './energy'
+import { MUSCLE_GROUPS, type Exercise, type MuscleGroup } from './exercises'
+import type { Goal, SessionMinutes } from './profile'
+import { SESSION_MINUTES } from './profile'
+import { weekStart } from './tracking'
+import { isAssisted, performances, usesWeight, type Workout } from './workout'
+
+// Le coach observe ce qui se passe vraiment (rythme, durée, pauses, ressenti, progrès par muscle, pesées)
+// et en tire des conseils chiffrés, propres à la personne. Fonctions pures : rien n'est stocké.
+
+export type AdviceId =
+  | 'rythme-moins' | 'rythme-jour' | 'rythme-plus' | 'duree' | 'pauses' | 'cardio' | 'fatigue' | 'retard' | 'remplace' | 'pesee' | 'energie'
+
+/** Réglage que l'app peut appliquer d'un geste, avec l'accord de l'utilisateur. */
+export type AdviceAction =
+  | { type: 'days'; days: number[] }
+  | { type: 'minutes'; minutes: SessionMinutes }
+  | { type: 'rest'; adjust: -30 | 0 | 30 }
+  | { type: 'lighter' }
+  | { type: 'extra-set'; group: MuscleGroup }
+  | { type: 'swap'; from: string; to: string }
+
+export interface Advice {
+  id: AdviceId
+  title: string
+  /** Le constat, avec les chiffres de la personne, puis ce que le coach propose. */
+  text: string
+  action?: AdviceAction
+  /** Libellé du bouton qui applique `action`. */
+  actionLabel?: string
+}
+
+export interface AdvisorContext {
+  today: string
+  goal: Goal
+  /** 0 = lundi … 6 = dimanche. */
+  trainingDays: number[]
+  sessionMinutes: SessionMinutes
+  restAdjust?: number
+  /** Toutes les séances ; celles en cours sont ignorées. */
+  sessions: Workout[]
+  /** Dates des pesées. */
+  weighIns: string[]
+  library: Map<string, Exercise>
+  energy?: AdaptiveNeeds
+}
+
+const WEEKS = 4
+const MIN_WEEKS = 3
+const MISSED_WEEKS = 3
+const DAY_SESSIONS = 6
+const OFF_PLAN_SESSIONS = 3
+const DURATION_SESSIONS = 5
+const MIN_DURATION_SESSIONS = 3
+const OVERTIME_MINUTES = 10
+/** Durée d'une série, ajoutée au repos prévu pour comparer avec l'écart entre deux validations. */
+const SET_SECONDS = 40
+const LONG_PAUSE_SECONDS = 45
+const MIN_PAUSES = 10
+/** Au-delà, ce n'est plus une pause : téléphone, discussion, machine occupée. */
+const MAX_PAUSE_SECONDS = 600
+const CARDIO_SESSIONS = 6
+const MIN_CARDIO_SESSIONS = 4
+const FATIGUE_DAYS = 10
+const HARD_SHARE = 0.5
+const PROGRESS_SESSIONS = 4
+const BEHIND_GAP = 0.08
+const AVOIDED_TIMES = 3
+const WEIGH_IN_DAYS = 10
+
+const median = (values: number[]) => {
+  const ordered = values.toSorted((a, b) => a - b)
+  const middle = Math.floor(ordered.length / 2)
+  return ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2
+}
+const average = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length
+const dayName = (day: number) => WEEKDAYS[day].toLowerCase()
+const listDays = (days: number[]) => {
+  const names = days.toSorted((a, b) => a - b).map(dayName)
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names.at(-1)}` : names[0]
+}
+const formatPause = (seconds: number) => {
+  const rounded = Math.round(seconds / 15) * 15
+  const minutes = Math.floor(rounded / 60)
+  return minutes === 0 ? `${rounded} s` : rounded % 60 === 0 ? `${minutes} min` : `${minutes} min ${rounded % 60}`
+}
+const percent = (ratio: number) => `${ratio >= 0 ? '+' : '−'}${Math.abs(Math.round(ratio * 100))} %`
+
+const finished = (sessions: Workout[]) => sessions.filter((s) => s.endedAt !== undefined).toSorted((a, b) => a.startedAt - b.startedAt)
+
+/** Séances faites pendant les dernières semaines entières (la semaine en cours ne compte pas). */
+function recentWeeks(sessions: Workout[], today: string): number[] | null {
+  const dates = sessions.map((s) => s.date)
+  const first = dates.toSorted()[0]
+  if (!first) return null
+  const current = weekStart(today)
+  const starts = Array.from({ length: WEEKS }, (_, i) => addDays(current, -7 * (i + 1))).filter((start) => start >= weekStart(first))
+  if (starts.length < MIN_WEEKS) return null
+  return starts.map((start) => dates.filter((date) => weekStart(date) === start).length)
+}
+
+/** Jour de repos entre deux séances, quand c'est possible. */
+const spaced = (days: number[]) => !days.some((day) => days.includes((day + 1) % 7))
+
+function rhythm({ sessions, today, trainingDays, goal }: AdvisorContext): Advice | null {
+  const done = finished(sessions)
+  const target = trainingDays.length
+  const recent = done.slice(-DAY_SESSIONS)
+
+  // Le plan dit un jour, la réalité un autre : on aligne le plan.
+  const offPlan = recent.filter((s) => !trainingDays.includes(weekday(s.date)))
+  if (recent.length >= DAY_SESSIONS && offPlan.length >= OFF_PLAN_SESSIONS) {
+    const counts = new Map<number, number>()
+    for (const s of recent) counts.set(weekday(s.date), (counts.get(weekday(s.date)) ?? 0) + 1)
+    const days = [...counts].toSorted((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, target).map(([day]) => day).toSorted((a, b) => a - b)
+    if (days.length === target && days.join() !== [...trainingDays].sort((a, b) => a - b).join()) {
+      return {
+        id: 'rythme-jour',
+        title: 'Ton vrai rythme',
+        text: `Sur tes ${recent.length} dernières séances, ${offPlan.length} sont tombées un autre jour que prévu. Tu viens surtout le ${listDays(days)} : autant que le plan te suive.`,
+        action: { type: 'days', days },
+        actionLabel: `Passer au ${listDays(days)}`,
+      }
+    }
+  }
+
+  const weeks = recentWeeks(done, today)
+  if (!weeks) return null
+  const missed = weeks.filter((count) => count < target).length
+  if (missed >= MISSED_WEEKS && target > 2) {
+    const since = addDays(weekStart(today), -7 * weeks.length)
+    const attended = (day: number) => done.filter((s) => s.date >= since && weekday(s.date) === day).length
+    const dropped = trainingDays.toSorted((a, b) => attended(a) - attended(b) || b - a)[0]
+    const days = trainingDays.filter((day) => day !== dropped)
+    const usual = Math.round(average(weeks))
+    return {
+      id: 'rythme-moins',
+      title: 'Un rythme qui te ressemble',
+      text: `Sur les ${weeks.length} dernières semaines, tu as fait ${usual} séance${usual > 1 ? 's' : ''} en moyenne pour ${target} prévues, et c’est le ${dayName(dropped)} qui saute le plus souvent. ${days.length} séances tenues valent mieux que ${target} prévues : je te propose le ${listDays(days)}, et tes semaines redeviennent gagnables.`,
+      action: { type: 'days', days },
+      actionLabel: `Passer à ${days.length} séances`,
+    }
+  }
+  if (missed === 0 && weeks.length === WEEKS && target === 2 && goal !== 'forme' && done.slice(-4).every((s) => s.feeling !== 'dur')) {
+    const free = [0, 1, 2, 3, 4, 5, 6].filter((day) => !trainingDays.includes(day))
+    const extra = free.find((day) => spaced([...trainingDays, day])) ?? free[0]
+    const days = [...trainingDays, extra].toSorted((a, b) => a - b)
+    return {
+      id: 'rythme-plus',
+      title: 'Prêt pour une séance de plus',
+      text: `Quatre semaines sans manquer une séance, et aucune des dernières ne t’a paru dure. Une troisième séance, le ${dayName(extra)}, accélérerait nettement tes résultats. À toi de voir : deux séances tenues restent un très bon rythme.`,
+      action: { type: 'days', days },
+      actionLabel: `Ajouter le ${dayName(extra)}`,
+    }
+  }
+  return null
+}
+
+/** Écarts entre deux séries d'un même exercice, comparés au repos prévu. */
+function pauseOverrun(sessions: Workout[]): { real: number; planned: number } | null {
+  const gaps: { real: number; planned: number }[] = []
+  for (const session of sessions) {
+    for (const { done, restSeconds } of session.exercises) {
+      for (let i = 1; i < done.length; i++) {
+        const real = (done[i].at - done[i - 1].at) / 1000
+        if (real > 0 && real <= MAX_PAUSE_SECONDS) gaps.push({ real, planned: restSeconds + SET_SECONDS })
+      }
+    }
+  }
+  if (gaps.length < MIN_PAUSES) return null
+  return { real: median(gaps.map((g) => g.real)) - SET_SECONDS, planned: median(gaps.map((g) => g.planned)) - SET_SECONDS }
+}
+
+function duration({ sessions, sessionMinutes, restAdjust = 0 }: AdvisorContext): Advice | null {
+  const full = finished(sessions).filter((s) => !s.express).slice(-DURATION_SESSIONS)
+  if (full.length < MIN_DURATION_SESSIONS) return null
+  const real = Math.round(median(full.map((s) => (s.endedAt! - s.startedAt) / 60_000)))
+  if (real < sessionMinutes + OVERTIME_MINUTES) return null
+  const pauses = pauseOverrun(full)
+  const constat = `Tes ${full.length} dernières séances ont duré ${real} minutes en moyenne, pour ${sessionMinutes} prévues.`
+  if (pauses && pauses.real >= pauses.planned + restAdjust + LONG_PAUSE_SECONDS) {
+    return {
+      id: 'pauses',
+      title: 'Où part ton temps',
+      text: `${constat} Le temps part dans les pauses : ${formatPause(pauses.real)} entre deux séries, pour ${formatPause(pauses.planned + restAdjust)} conseillées. Repars dès que le chrono sonne et tu retrouves ta durée, sans rien retirer à la séance.`,
+    }
+  }
+  const longer = SESSION_MINUTES.find((minutes) => minutes > sessionMinutes && minutes + OVERTIME_MINUTES > real)
+  return {
+    id: 'duree',
+    title: 'Une durée réaliste',
+    text: longer
+      ? `${constat} Tes pauses sont correctes : c’est la séance qui est trop pleine pour ${sessionMinutes} minutes. Soit tu prévois ${longer} minutes, soit tu choisis une durée plus courte au lancement et je retire les exercices les moins importants.`
+      : `${constat} Tes pauses sont correctes : la séance est trop pleine. Choisis une durée plus courte au lancement, je retire les exercices les moins importants.`,
+    ...(longer && { action: { type: 'minutes', minutes: longer } as const, actionLabel: `Prévoir ${longer} minutes` }),
+  }
+}
+
+function cardio({ sessions, goal }: AdvisorContext): Advice | null {
+  if (goal !== 'perte') return null
+  const planned = finished(sessions).filter((s) => s.cardio).slice(-CARDIO_SESSIONS)
+  if (planned.length < MIN_CARDIO_SESSIONS) return null
+  const skipped = planned.filter((s) => !s.cardio!.done).length
+  if (skipped <= planned.length / 2) return null
+  return {
+    id: 'cardio',
+    title: 'Le cardio de fin saute souvent',
+    text: `Sur tes ${planned.length} dernières séances, le cardio a sauté ${skipped} fois. Pour ta perte de graisse, il compte. Deux pistes : le faire en échauffement, avant la fatigue, ou le remplacer par 20 minutes de marche le lendemain.`,
+  }
+}
+
+function fatigue({ sessions, today }: AdvisorContext): Advice | null {
+  const recent = finished(sessions).filter((s) => !s.deload && daysBetween(s.date, today) <= FATIGUE_DAYS).slice(-2)
+  if (recent.length < 2) return null
+  const hard = (session: Workout) => {
+    const rated = session.exercises.filter((e) => e.feeling)
+    return session.feeling === 'dur' || (rated.length >= 3 && rated.filter((e) => e.feeling === 'dur').length / rated.length >= HARD_SHARE)
+  }
+  if (!recent.every(hard)) return null
+  return {
+    id: 'fatigue',
+    title: 'Deux séances dures d’affilée',
+    text: 'Tes deux dernières séances t’ont paru dures. Ce n’est pas un manque de volonté, c’est de la fatigue qui s’accumule. Je te propose une prochaine séance allégée : une série de moins et un cran en dessous. Tu repartiras plus fort, et tu ne perds rien.',
+    action: { type: 'lighter' },
+    actionLabel: 'Alléger la prochaine séance',
+  }
+}
+
+/** Progrès de la force estimée (formule d'Epley) entre les 2 premières et les 2 dernières séances d'un exercice. */
+function exerciseProgress(sessions: Workout[], exercise: Exercise): number | null {
+  const history = performances(sessions, exercise.id)
+  if (history.length < PROGRESS_SESSIONS) return null
+  const strength = ({ sets }: (typeof history)[number]) => Math.max(...sets.map((s) => (s.weightKg ?? 0) * (1 + s.reps / 30)))
+  const before = average(history.slice(0, 2).map(strength))
+  const after = average(history.slice(-2).map(strength))
+  return before > 0 ? after / before - 1 : null
+}
+
+export interface GroupProgress { group: MuscleGroup; progress: number; exercises: number }
+
+/** Progrès moyen par groupe musculaire, du plus fort au plus faible. */
+export function groupProgress(sessions: Workout[], library: Map<string, Exercise>): GroupProgress[] {
+  const done = finished(sessions)
+  const groups = new Map<MuscleGroup, number[]>()
+  const ids = new Set(done.flatMap((s) => s.exercises.map((e) => e.exerciseId)))
+  for (const id of ids) {
+    const exercise = library.get(id)
+    if (!exercise || !usesWeight(exercise) || isAssisted(id)) continue
+    const progress = exerciseProgress(done, exercise)
+    if (progress !== null) groups.set(exercise.group, [...(groups.get(exercise.group) ?? []), progress])
+  }
+  return [...groups]
+    .map(([group, values]) => ({ group, progress: Math.round(average(values) * 100) / 100, exercises: values.length }))
+    .toSorted((a, b) => b.progress - a.progress)
+}
+
+function behind({ sessions, library }: AdvisorContext): Advice | null {
+  const groups = groupProgress(sessions, library)
+  if (groups.length < 2) return null
+  const best = groups[0]
+  const worst = groups.at(-1)!
+  if (best.progress - worst.progress < BEHIND_GAP || worst.progress > BEHIND_GAP / 2) return null
+  const name = (group: MuscleGroup) => MUSCLE_GROUPS[group].toLowerCase()
+  return {
+    id: 'retard',
+    title: 'Tes points forts, ton point faible',
+    text: `Depuis tes débuts : ${name(best.group)} ${percent(best.progress)} de force, ${name(worst.group)} ${percent(worst.progress)}. C’est normal, chaque muscle a son rythme. Pour relancer ce groupe, je peux lui ajouter une série par séance ; revois aussi le geste en vidéo, c’est souvent là que ça se joue.`,
+    action: { type: 'extra-set', group: worst.group },
+    actionLabel: 'Ajouter une série',
+  }
+}
+
+/** Un exercice du programme remplacé ou passé presque à chaque fois : le coach l'apprend. */
+function avoided({ sessions, library }: AdvisorContext): Advice | null {
+  const done = finished(sessions)
+  const seen = new Map<string, { replacedBy: string[]; skipped: number; kept: number }>()
+  for (const session of done.slice(-8)) {
+    for (const entry of session.exercises) {
+      const planned = entry.replacedId ?? entry.exerciseId
+      const stats = seen.get(planned) ?? { replacedBy: [], skipped: 0, kept: 0 }
+      if (entry.replacedId) stats.replacedBy.push(entry.exerciseId)
+      else if (entry.skipped && entry.done.length === 0) stats.skipped++
+      else stats.kept++
+      seen.set(planned, stats)
+    }
+  }
+  for (const [id, { replacedBy, skipped, kept }] of seen) {
+    const exercise = library.get(id)
+    if (!exercise || kept > 0) continue
+    if (replacedBy.length >= AVOIDED_TIMES) {
+      const to = replacedBy.at(-1)!
+      const other = library.get(to)
+      if (!other || !replacedBy.every((item) => item === to)) continue
+      return {
+        id: 'remplace',
+        title: 'J’ai compris ta préférence',
+        text: `Tu as remplacé « ${exercise.name} » par « ${other.name} » ${replacedBy.length} fois de suite. Inutile de le refaire à chaque séance : je peux l’inscrire à ta place dans le programme.`,
+        action: { type: 'swap', from: id, to },
+        actionLabel: 'Mettre à jour le programme',
+      }
+    }
+    if (skipped >= AVOIDED_TIMES) {
+      const to = exercise.substitutes?.find((item) => library.has(item))
+      const other = to && library.get(to)
+      if (!to || !other) continue
+      return {
+        id: 'remplace',
+        title: 'Un exercice que tu évites',
+        text: `Tu as passé « ${exercise.name} » ${skipped} fois de suite. S’il ne te convient pas, changeons-le plutôt que de laisser un trou dans ta séance : « ${other.name} » travaille les mêmes muscles.`,
+        action: { type: 'swap', from: id, to },
+        actionLabel: `Essayer « ${other.name} »`,
+      }
+    }
+  }
+  return null
+}
+
+function weighIn({ weighIns, today, goal, sessions }: AdvisorContext): Advice | null {
+  if (goal === 'forme' || finished(sessions).length < 2) return null
+  const last = weighIns.filter((date) => date <= today).toSorted().at(-1)
+  const days = last ? daysBetween(last, today) : null
+  if (days !== null && days < WEIGH_IN_DAYS) return null
+  return {
+    id: 'pesee',
+    title: 'Il me manque une pesée',
+    text: `${days === null ? 'Tu n’as pas encore noté de pesée' : `Ta dernière pesée date de ${days} jours`}. Sans pesée récente, je règle tes repères de repas à l’aveugle. Une fois par semaine, le même jour au réveil : dix secondes, et tes calories suivent ta vraie évolution.`,
+  }
+}
+
+function energyAdvice({ energy }: AdvisorContext): Advice | null {
+  if (!energy || energy.status === 'apprentissage' || energy.status === 'bon-rythme') return null
+  return {
+    id: 'energie',
+    title: energy.status === 'repas-d-abord' ? 'Ton poids et tes repas' : 'J’ai ajusté tes repères',
+    text: energy.note,
+  }
+}
+
+/** Conseils du moment, du plus important au moins important. */
+export function advise(context: AdvisorContext): Advice[] {
+  // Fatigue et rythme passent avant tout : ils décident si la personne continue à venir.
+  return [fatigue, rhythm, energyAdvice, duration, avoided, cardio, behind, weighIn].flatMap((rule) => rule(context) ?? [])
+}

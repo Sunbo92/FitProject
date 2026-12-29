@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { BackupReminder, RestoreBackup } from '../components/Backup'
+import { CoachAdvice } from '../components/CoachAdvice'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { DurationChoice } from '../components/DurationChoice'
 import { Mascot } from '../components/Crew'
@@ -212,6 +213,7 @@ export function Today({ onQuestionnaire, onStart, onResume, onCalibrate, gameSta
       )}
       {plan && loadsData && !active && <NextSession plan={plan} data={loadsData} onOpen={setOpened} onStart={onStart} onCalibrate={onCalibrate} />}
       {gameState && plan && !active && <CoachCard state={gameState} plan={plan} />}
+      {plan && !active && <CoachAdvice profile={plan.profile} needs={needs} today={today} />}
       <TonightCard onOpen={setDinner} />
       <NutritionDueCard needs={needs} today={today} />
       {gameState && plan && <WeekReportCard state={gameState} plan={plan} />}

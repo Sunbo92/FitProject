@@ -4,7 +4,7 @@ import { addDays } from './dates'
 import type { Exercise } from './exercises'
 import { generateCalendar, generateProgram, isDeloadWeek } from './program'
 import { nextTrial, stepOf, type Load, type Trial } from './loads'
-import { nextIncreases, prescribe, suggestSet, type Context, type Target } from './progression'
+import { adaptSet, nextIncreases, prescribe, suggestSet, type Context, type Target } from './progression'
 import { isAssisted, logSet, startWorkout, usesWeight, type Feeling, type SetLog, type Workout } from './workout'
 
 const exercise = (id: string) => EXERCISE_BY_ID.get(id)!
@@ -287,5 +287,30 @@ describe('12 semaines simulées', () => {
       const end = lines.filter((l) => !isDeloadWeek(l.week)).at(-1)!
       expect(sign * end.target.weightKg!, item.id).toBeGreaterThanOrEqual(sign * before)
     }
+  })
+})
+
+describe('correction en cours d’exercice', () => {
+  const target: Target = { kind: 'hold', weightKg: 40, reps: [10, 10, 10], message: '' }
+  const entry = (sets: [number, number][]) => ({
+    exerciseId: press.id, slot: 'pectoraux' as const, ...plan, restSeconds: 90,
+    done: sets.map(([weightKg, reps]) => ({ weightKg, reps, at: 0 })),
+  })
+
+  it('suit la consigne quand la série est dans les clous', () => {
+    expect(adaptSet(press, entry([]), target)).toEqual({ weightKg: 40, reps: 10 })
+    expect(adaptSet(press, entry([[40, 9]]), target)).toEqual({ weightKg: 40, reps: 9 })
+  })
+
+  it('allège la série suivante après une série très en dessous de la fourchette', () => {
+    expect(adaptSet(press, entry([[40, 5]]), target)).toMatchObject({ weightKg: 35, reps: 8 })
+    expect(adaptSet(press, entry([[40, 5]]), target, 5).note).toContain('35 kg')
+  })
+
+  it('monte dès la deuxième série quand la première dépasse largement l’objectif', () => {
+    expect(adaptSet(press, entry([[40, 15]]), target)).toMatchObject({ weightKg: 42.5, reps: 8 })
+    // Pas en semaine allégée, ni après la première série.
+    expect(adaptSet(press, entry([[40, 15]]), { ...target, kind: 'deload' }).note).toBeUndefined()
+    expect(adaptSet(press, entry([[40, 10], [40, 15]]), target).note).toBeUndefined()
   })
 })

@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest'
+import { EXERCISE_BY_ID } from '../data/exercises'
+import { advise, groupProgress, type AdvisorContext } from './advisor'
+import { addDays } from './dates'
+import type { Feeling, Workout } from './workout'
+
+// Lundi.
+const DAY_ONE = '2001-01-01'
+const MINUTE = 60_000
+
+interface Options { minutes?: number; feeling?: Feeling; pause?: number; cardio?: boolean; exerciseId?: string; weightKg?: number; replacedId?: string; skipped?: boolean }
+
+function session(day: number, { minutes = 55, feeling, pause = 160, cardio, exerciseId = 'chest-press', weightKg = 40, replacedId, skipped }: Options = {}): Workout {
+  const startedAt = day * 24 * 60 * MINUTE
+  return {
+    date: addDays(DAY_ONE, day), name: '', templateKey: '', express: false, startedAt, endedAt: startedAt + minutes * MINUTE, feeling,
+    exercises: [{
+      exerciseId, slot: 'pectoraux', sets: 3, range: [8, 12], restSeconds: 120, feeling, replacedId, skipped,
+      done: skipped ? [] : [0, 1, 2].map((i) => ({ weightKg, reps: 10, at: startedAt + i * pause * 1000 })),
+    }],
+    ...(cardio !== undefined && { cardio: { exerciseId: 'velo', minutes: 10, done: cardio } }),
+  }
+}
+
+const context = (sessions: Workout[], more: Partial<AdvisorContext> = {}): AdvisorContext => ({
+  today: addDays(DAY_ONE, 35), goal: 'perte', trainingDays: [0, 2, 4], sessionMinutes: 60, sessions,
+  weighIns: [addDays(DAY_ONE, 34)], library: EXERCISE_BY_ID, ...more,
+})
+const ids = (advices: ReturnType<typeof advise>) => advices.map((a) => a.id)
+/** Séances aux jours donnés (0 = lundi) pendant 5 semaines. */
+const weeksOf = (days: number[], options: Options = {}) => [0, 1, 2, 3, 4].flatMap((week) => days.map((day) => session(week * 7 + day, options)))
+
+describe('rythme', () => {
+  it('ne dit rien quand le plan est tenu', () => {
+    expect(advise(context(weeksOf([0, 2, 4])))).toEqual([])
+  })
+
+  it('propose de retirer le jour qui saute le plus souvent', () => {
+    const [advice] = advise(context(weeksOf([0, 2])))
+    expect(advice).toMatchObject({ id: 'rythme-moins', action: { type: 'days', days: [0, 2] } })
+    expect(advice.text).toContain('vendredi')
+    expect(advice.text).toContain('2 séances en moyenne pour 3 prévues')
+  })
+
+  it('aligne le plan sur les jours où la personne vient vraiment', () => {
+    const [advice] = advise(context(weeksOf([1, 3, 5])))
+    expect(advice).toMatchObject({ id: 'rythme-jour', action: { type: 'days', days: [1, 3, 5] } })
+  })
+
+  it('propose une troisième séance après 4 semaines parfaites à 2 séances', () => {
+    const [advice] = advise(context(weeksOf([0, 3], { feeling: 'correct' }), { trainingDays: [0, 3] }))
+    expect(advice).toMatchObject({ id: 'rythme-plus', action: { type: 'days', days: [0, 3, 5] } })
+    expect(ids(advise(context(weeksOf([0, 3], { feeling: 'dur' }), { trainingDays: [0, 3] })))).not.toContain('rythme-plus')
+  })
+
+  it('attend 3 semaines entières avant de juger', () => {
+    expect(advise(context([session(21), session(23)], { today: addDays(DAY_ONE, 30), weighIns: [addDays(DAY_ONE, 29)] }))).toEqual([])
+  })
+})
+
+describe('durée et pauses', () => {
+  it('montre que le temps part dans les pauses', () => {
+    const advice = advise(context(weeksOf([0, 2, 4], { minutes: 78, pause: 260 }))).find((a) => a.id === 'pauses')!
+    expect(advice.text).toContain('78 minutes')
+    expect(advice.text).toContain('3 min 45')
+    expect(advice.text).toContain('2 min conseillées')
+  })
+
+  it('sinon propose une durée réaliste', () => {
+    const advice = advise(context(weeksOf([0, 2, 4], { minutes: 58 }), { sessionMinutes: 45 })).find((a) => a.id === 'duree')!
+    expect(advice.action).toEqual({ type: 'minutes', minutes: 60 })
+    expect(ids(advise(context(weeksOf([0, 2, 4], { minutes: 64 }))))).not.toContain('duree')
+  })
+})
+
+describe('ressenti, cardio, pesée', () => {
+  it('propose d’alléger après deux séances dures d’affilée', () => {
+    const sessions = [...weeksOf([0, 2, 4]).slice(0, -2), session(30, { feeling: 'dur' }), session(32, { feeling: 'dur' })]
+    expect(advise(context(sessions))[0]).toMatchObject({ id: 'fatigue', action: { type: 'lighter' } })
+  })
+
+  it('signale le cardio qui saute, seulement pour une perte de graisse', () => {
+    const sessions = weeksOf([0, 2, 4], { cardio: false })
+    expect(ids(advise(context(sessions)))).toContain('cardio')
+    expect(ids(advise(context(sessions, { goal: 'muscle' })))).not.toContain('cardio')
+    expect(ids(advise(context(weeksOf([0, 2, 4], { cardio: true }))))).not.toContain('cardio')
+  })
+
+  it('réclame une pesée après 10 jours sans', () => {
+    const advice = advise(context(weeksOf([0, 2, 4]), { weighIns: [addDays(DAY_ONE, 20)] })).find((a) => a.id === 'pesee')!
+    expect(advice.text).toContain('15 jours')
+    expect(ids(advise(context(weeksOf([0, 2, 4]), { weighIns: [], goal: 'forme' })))).not.toContain('pesee')
+  })
+})
+
+describe('ce que le coach apprend', () => {
+  it('compare les progrès par groupe musculaire', () => {
+    const chest = [0, 7, 14, 21, 28].map((day, i) => session(day, { weightKg: 40 + 5 * i }))
+    const back = [2, 9, 16, 23, 30].map((day) => session(day, { exerciseId: 'rowing-machine', weightKg: 40 }))
+    const sessions = [...chest, ...back, ...[4, 11, 18, 25, 32].map((day) => session(day, { exerciseId: 'planche' }))]
+    expect(groupProgress(sessions, EXERCISE_BY_ID)).toEqual([
+      { group: 'pectoraux', progress: 0.35, exercises: 1 },
+      { group: 'dos', progress: 0, exercises: 1 },
+    ])
+    const advice = advise(context(sessions)).find((a) => a.id === 'retard')!
+    expect(advice.action).toEqual({ type: 'extra-set', group: 'dos' })
+    expect(advice.text).toContain('pectoraux +35 %')
+  })
+
+  it('retient un remplacement fait à chaque fois', () => {
+    const sessions = weeksOf([0, 2, 4], { exerciseId: 'pompes-inclinees', replacedId: 'chest-press' })
+    const advice = advise(context(sessions)).find((a) => a.id === 'remplace')!
+    expect(advice.action).toEqual({ type: 'swap', from: 'chest-press', to: 'pompes-inclinees' })
+  })
+
+  it('propose un autre exercice à la place de celui qui est toujours passé', () => {
+    const advice = advise(context(weeksOf([0, 2, 4], { skipped: true }))).find((a) => a.id === 'remplace')!
+    expect(advice.action).toEqual({ type: 'swap', from: 'chest-press', to: 'pompes-inclinees' })
+  })
+
+  it('reprend la décision sur les calories', () => {
+    const energy = { status: 'baisse', note: 'note du coach' } as AdvisorContext['energy']
+    expect(advise(context(weeksOf([0, 2, 4]), { energy }))[0]).toMatchObject({ id: 'energie', text: 'note du coach' })
+  })
+})

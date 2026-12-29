@@ -14,7 +14,7 @@ const GOAL_NOTES: Record<Goal, string> = {
 /** Repères et habitudes du jour. `onToggle` absent : jour à venir, rien à cocher. */
 export function GoalsCard({ title, needs, goal, habits, onToggle, children }: {
   title: string
-  needs: Needs
+  needs: Needs & { note?: string }
   goal: Goal
   habits: HabitId[]
   onToggle?: (habit: HabitId) => void
@@ -43,6 +43,7 @@ export function GoalsCard({ title, needs, goal, habits, onToggle, children }: {
         <p>
           Au repos tu brûles environ {needs.basal} kcal, {needs.maintenance} avec ton activité. {GOAL_NOTES[goal]}
         </p>
+        {needs.note && <p>{needs.note}</p>}
         {needs.calories < MIN_CALORIES && (
           <p>Tes dîners sont calculés sur {MIN_CALORIES} kcal par jour minimum : en dessous, demande un avis médical.</p>
         )}

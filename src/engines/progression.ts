@@ -283,6 +283,35 @@ export function suggestSet(entry: ExerciseLog, target: Target): { weightKg?: num
   return { weightKg: previous.weightKg, reps: onTarget ? planned : previous.reps }
 }
 
+/** Répétitions au-delà de la fourchette, dès la première série, qui montrent que la charge est trop légère. */
+const TOO_EASY_MARGIN = 3
+
+/**
+ * Comme `suggestSet`, mais corrige la charge en cours d'exercice, comme le ferait un coach à côté :
+ * une série très en dessous de la fourchette allège la suivante, une première série très au-dessus la charge.
+ */
+export function adaptSet(exercise: Exercise, entry: ExerciseLog, target: Target, step?: number): { weightKg?: number; reps: number; note?: string } {
+  const base = suggestSet(entry, target)
+  const previous = entry.done.at(-1)
+  if (!previous || previous.weightKg === undefined || !usesWeight(exercise) || target.kind === 'calibration' || entry.done.length >= entry.sets) return base
+  const [min, max] = entry.range
+  const amount = (kg: number) => (isAssisted(exercise.id) ? `${formatKg(kg)} d’aide` : formatKg(kg))
+  if (previous.reps < min - TOO_HEAVY_MARGIN) {
+    const lighter = easier(exercise, previous.weightKg, step ?? stepOf(exercise))
+    if (lighter !== previous.weightKg) {
+      return { weightKg: lighter, reps: min, note: `Série trop dure : je baisse à ${amount(lighter)} pour que tu finisses avec un geste propre.` }
+    }
+  }
+  const pushing = target.kind !== 'deload' && target.kind !== 'comeback'
+  if (pushing && entry.done.length === 1 && previous.weightKg === target.weightKg && previous.reps >= max + TOO_EASY_MARGIN) {
+    const heavier = harder(exercise, previous.weightKg, increment(exercise, previous.weightKg, step))
+    if (heavier !== previous.weightKg) {
+      return { weightKg: heavier, reps: min, note: `Bien au-dessus de l’objectif : je monte à ${amount(heavier)} dès cette série.` }
+    }
+  }
+  return base
+}
+
 /** Exercices dont la charge montera la prochaine fois, une fois cette séance terminée. */
 export function nextIncreases(
   workout: Workout,
