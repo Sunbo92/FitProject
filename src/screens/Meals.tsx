@@ -11,7 +11,7 @@ import { ShoppingView } from '../components/ShoppingView'
 import { useNeeds } from '../components/useNeeds'
 import { usePlan } from '../components/usePlan'
 import { db } from '../db/db'
-import { createMenu, loadMenus } from '../db/menu'
+import { createMenu, loadMenus, trainingDates } from '../db/menu'
 import { addDays, formatDate, toIsoDate } from '../engines/dates'
 import { dinnerDates, dinnerTarget, mondayOf } from '../engines/menu'
 import type { Recipe } from '../engines/nutrition'
@@ -49,17 +49,18 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
   if (open) return <RecipeSheet recipe={open} servings={food.servings} onBack={() => setOpen(null)} />
 
   const target = needs && dinnerTarget(needs)
+  const sessions = plan ? trainingDates(plan) : []
   const menu = menus.find((item) => item.id === selected) ?? menus[0]
   const thisMonday = mondayOf(today)
   const nextMonday = addDays(thisMonday, 7)
   const weekOver = dinnerDates(thisMonday, today).length === 0
   const create = async (monday: string) => {
-    if (target) setSelected(await createMenu(db, monday, today, { target, excluded: food.excluded, seed: Date.now() }))
+    if (target) setSelected(await createMenu(db, monday, today, { target, excluded: food.excluded, sessions, seed: Date.now() }))
   }
 
   if (view === 'jour') {
     if (!plan || !needs || !target) return <Screen title="Repas">{null}</Screen>
-    return <MealDayView profile={plan.profile} needs={needs} target={target} onCreate={(monday) => void create(monday)} onOpen={setView} />
+    return <MealDayView profile={plan.profile} needs={needs} target={target} sessions={sessions} onCreate={(monday) => void create(monday)} onOpen={setView} />
   }
 
   // Menu de la semaine prochaine créé en premier : celle en cours reste possible.
@@ -111,6 +112,7 @@ export function Meals({ onQuestionnaire }: ScreenProps) {
       target={target}
       servings={food.servings}
       excluded={food.excluded}
+      sessions={sessions}
       header={page(title, weeks)}
       footer={menus.length === 1 && (
         <button type="button" className="secondary" onClick={() => void create(missesThisWeek ? thisMonday : addDays(menu.weekStart, 7))}>

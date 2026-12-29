@@ -3,9 +3,43 @@ import { addDays } from '../engines/dates'
 import { recipeLog } from '../engines/foodLog'
 import type { MealDay } from '../engines/mealDay'
 import { dinnerDates, generateMenu, mondayOf, type Target } from '../engines/menu'
+import { tasteFrom, withSwap, type RecipeOn, type Taste } from '../engines/taste'
 import type { AppDatabase, WeeklyMenu } from './db'
+import type { CurrentPlan } from './program'
 
-export interface MenuSettings { target: Target; excluded: string[]; seed: number }
+export interface MenuSettings {
+  target: Target
+  excluded: string[]
+  seed: number
+  /** Jours de séance (`trainingDates`). */
+  sessions?: string[]
+}
+
+/** Jours de séance du programme en cours, plus ceux déjà faits. */
+export const trainingDates = ({ all, program }: Pick<CurrentPlan, 'all' | 'program'>): string[] =>
+  all.filter(({ status, programId }) => status === 'done' || (status === 'planned' && programId === program.id)).map(({ date }) => date)
+
+const ID_BY_NAME = new Map(MEAL_DATA.recipes.map(({ id, name }) => [name, id]))
+
+/** Goûts lus dans les menus changés et les repas notés. */
+export async function loadTaste(db: AppDatabase): Promise<Taste> {
+  const [menus, days] = await Promise.all([db.weeklyMenus.toArray(), db.mealDays.toArray()])
+  const planned = new Map(menus.flatMap(({ dinners }) => dinners.map(({ date, recipeId }) => [date, recipeId] as const)))
+  const eaten = days.flatMap(({ id: date, dinnerDone, meals = {} }): RecipeOn[] => {
+    const ids = Object.values(meals).map(({ source, label }) => (source === 'recette' ? ID_BY_NAME.get(label) : undefined))
+    // Dîner coché avant que les repas se notent.
+    if (dinnerDone && !meals.diner) ids.push(planned.get(date))
+    return ids.flatMap((recipeId) => (recipeId ? [{ date, recipeId }] : []))
+  })
+  return tasteFrom(menus.flatMap(({ swaps = [] }) => swaps), eaten)
+}
+
+/** Remet une recette écartée dans les propositions. */
+export async function proposeAgain(db: AppDatabase, recipeId: string): Promise<void> {
+  await db.weeklyMenus.toCollection().modify((menu) => {
+    if (menu.swaps) menu.swaps = menu.swaps.filter((swap) => swap.recipeId !== recipeId)
+  })
+}
 
 /** Menus qui ont encore un dîner à venir, dans l'ordre. */
 export async function loadMenus(db: AppDatabase, today: string): Promise<WeeklyMenu[]> {
@@ -19,32 +53,34 @@ async function recentRecipes(db: AppDatabase, monday: string): Promise<string[]>
 }
 
 /** Crée les dîners de la semaine à partir d'aujourd'hui, ou rend le menu déjà prévu. */
-export async function createMenu(db: AppDatabase, monday: string, today: string, { target, excluded, seed }: MenuSettings): Promise<number> {
-  return db.transaction('rw', db.weeklyMenus, async () => {
+export async function createMenu(db: AppDatabase, monday: string, today: string, settings: MenuSettings): Promise<number> {
+  return db.transaction('rw', db.weeklyMenus, db.mealDays, async () => {
     const existing = await db.weeklyMenus.where('weekStart').equals(monday).first()
     if (existing) return existing.id
     const recent = await recentRecipes(db, monday)
-    const menu = generateMenu({ ...MEAL_DATA, dates: dinnerDates(monday, today), target, excluded, seed, recent })
+    const menu = generateMenu({ ...MEAL_DATA, ...settings, dates: dinnerDates(monday, today), taste: await loadTaste(db), recent })
     return db.weeklyMenus.add({ weekStart: monday, ...menu, bought: {} })
   })
 }
 
 /** Recompose les dîners à partir d'aujourd'hui ; les dîners passés et les achats restent. */
-export async function regenerateMenu(db: AppDatabase, id: number, today: string, { target, excluded, seed }: MenuSettings): Promise<void> {
-  await db.transaction('rw', db.weeklyMenus, async () => {
+export async function regenerateMenu(db: AppDatabase, id: number, today: string, settings: MenuSettings): Promise<void> {
+  await db.transaction('rw', db.weeklyMenus, db.mealDays, async () => {
     const current = await db.weeklyMenus.get(id)
     if (!current) return
     const locked = current.dinners.filter((dinner) => dinner.date < today)
     const dates = current.dinners.map((dinner) => dinner.date)
     // Les dîners remplacés sont évités, sinon la même combinaison pourrait revenir.
     const recent = [...(await recentRecipes(db, current.weekStart)), ...current.dinners.map((dinner) => dinner.recipeId)]
-    const menu = generateMenu({ ...MEAL_DATA, dates, target, excluded, seed, locked, recent })
+    const menu = generateMenu({ ...MEAL_DATA, ...settings, dates, taste: await loadTaste(db), locked, recent })
     await db.weeklyMenus.put({ ...current, ...menu })
   })
 }
 
 export async function replaceDinner(db: AppDatabase, id: number, date: string, recipeId: string, portion: number): Promise<void> {
   await db.weeklyMenus.where('id').equals(id).modify((menu) => {
+    const previous = menu.dinners.find((dinner) => dinner.date === date)
+    if (previous) menu.swaps = withSwap(menu.swaps ?? [], date, previous.recipeId, recipeId)
     menu.dinners = menu.dinners.map((dinner) => (dinner.date === date ? { date, recipeId, portion } : dinner))
   })
 }

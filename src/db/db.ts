@@ -5,6 +5,7 @@ import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
 import type { QuestInfo } from '../engines/quests'
 import type { CalibrationPart, Program as GeneratedProgram } from '../engines/program'
+import type { RecipeOn } from '../engines/taste'
 import type { BodyMeasures } from '../engines/tracking'
 import type { Workout } from '../engines/workout'
 import { toDinnerMenus, type FullDayMenu } from './migrateMenus'
@@ -36,6 +37,8 @@ export interface WeeklyMenu extends Menu {
   weekStart: string
   /** Quantité déjà achetée par ingrédient : les cases cochées de la liste de courses. */
   bought: Record<string, number>
+  /** Recettes changées à la main, avec leur soir ; absent tant que rien n'est changé. */
+  swaps?: RecipeOn[]
 }
 /** Ingrédient déclaré en stock, retiré des listes de courses jusqu'à nouvel ordre. */
 export interface PantryItem { id: string }

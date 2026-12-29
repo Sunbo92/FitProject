@@ -9,7 +9,7 @@ import { keptPhotos, photoDb, prunePhotos, setPhoto } from '../db/photos'
 import { formatDate, toIsoDate, weekday, WEEKDAYS } from '../engines/dates'
 import { isOptional, mealsOf, recipeLog, SLOT_IDS, SLOTS, withMeal, type MealLog, type Slot } from '../engines/foodLog'
 import { dayStrip, examplePlates, HABIT_IDS, OTHER_MEALS, restOfDay, type OtherMeal } from '../engines/mealDay'
-import { dinnerNutrition, DINNERS_PER_WEEK, mondayOf, stillFits, totalPortions, type Target } from '../engines/menu'
+import { dinnerNutrition, DINNERS_PER_WEEK, dinnerTargetOn, mondayOf, stillFits, totalPortions, type Target } from '../engines/menu'
 import type { Needs } from '../engines/nutrition'
 import type { Profile } from '../engines/profile'
 import { toggle } from './form'
@@ -22,8 +22,10 @@ import { Card, Screen } from './Screen'
 interface Props {
   profile: Profile
   needs: Needs
-  /** Cible d'un dîner. */
+  /** Cible moyenne d'un dîner. */
   target: Target
+  /** Jours de séance. */
+  sessions: string[]
   /** Crée les dîners de la semaine qui commence ce lundi. */
   onCreate: (monday: string) => void
   onOpen: (view: 'menu' | 'courses' | 'recettes' | 'bilan') => void
@@ -32,7 +34,7 @@ interface Props {
 const BACK = 'Ma journée'
 
 /** Une journée : objectifs, dîner prévu et repères pour le reste. */
-export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props) {
+export function MealDayView({ profile, needs, target, sessions, onCreate, onOpen }: Props) {
   const today = toIsoDate(new Date())
   const days = dayStrip(today)
   // Le choix ne vaut que pour la journée où il est fait : le lendemain, l'écran revient à aujourd'hui.
@@ -64,7 +66,7 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
     return <RecipeSheet recipe={recipe} servings={servings} portion={dinner.portion} backLabel={BACK} onBack={() => setSheet(null)} />
   }
   if (sheet === 'change' && menu && dinner) {
-    return <Replacement menu={menu} target={target} excluded={excluded} dinner={dinner} backLabel={BACK} onClose={() => setSheet(null)} />
+    return <Replacement menu={menu} target={target} excluded={excluded} sessions={sessions} dinner={dinner} backLabel={BACK} onClose={() => setSheet(null)} />
   }
 
   const planned = dinner && recipe && recipeLog(recipe, MEAL_DATA.ingredients, dinner.portion)
@@ -89,8 +91,13 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
   }
 
   const isWeekend = weekday(date) >= DINNERS_PER_WEEK
-  const eaten = dinner && recipe ? dinnerNutrition(recipe, dinner.portion, MEAL_DATA) : target
-  const rest = restOfDay(needs, eaten)
+  const tonight = isWeekend ? target : dinnerTargetOn(date, target, sessions)
+  const eaten = dinner && recipe ? dinnerNutrition(recipe, dinner.portion, MEAL_DATA) : tonight
+  // Un dîner de soir de séance s'ajoute à la journée : il ne rogne pas sur le déjeuner.
+  const rest = restOfDay({
+    calories: needs.calories + tonight.calories - target.calories,
+    protein: needs.protein + tonight.protein - target.protein,
+  }, eaten)
   const noted = Object.values(meals)
   const sum = (key: 'calories' | 'protein') => noted.reduce((total, meal) => total + meal[key], 0)
   // Un autre dîner que celui du menu a été noté.
@@ -141,6 +148,7 @@ export function MealDayView({ profile, needs, target, onCreate, onOpen }: Props)
           <p>
             Recette pour {servings}.{servings > 1 && ` Ta part : ${share} % du plat.`}
           </p>
+          {sessions.includes(date) && eaten.calories > target.calories && <p>Jour de séance : dîner un peu plus copieux, pour récupérer.</p>}
           {date >= today && !closed && !stillFits(dinner, target, excluded, MEAL_DATA) && (
             <p className="warning">Ce dîner ne colle plus à ta cible ou à tes aliments exclus. Tu peux le changer.</p>
           )}

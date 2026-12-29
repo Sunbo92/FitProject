@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppDatabase } from './db'
+import { RECIPE_BY_ID } from '../data/meals'
 import { withMeal } from '../engines/foodLog'
-import { createMenu, loadMenus, regenerateMenu, replaceDinner, setBought, setInStock, updateMealDay } from './menu'
+import { createMenu, loadMenus, loadTaste, proposeAgain, trainingDates, regenerateMenu, replaceDinner, setBought, setInStock, updateMealDay } from './menu'
 
 const MONDAY = '2001-01-01'
 const settings = { target: { calories: 700, protein: 50 }, excluded: [], seed: 1 }
@@ -35,6 +36,32 @@ describe('menus enregistrés', () => {
     expect(after.dinners.slice(2)).not.toEqual(before.dinners.slice(2))
     expect(after.dinners).toHaveLength(5)
     expect(after.bought).toEqual({ riz: 300 })
+  })
+
+  it('retient les recettes changées et cuisinées', async () => {
+    const WEEK_2 = '2001-01-08'
+    const ids = [await createMenu(db, MONDAY, MONDAY, settings), await createMenu(db, WEEK_2, MONDAY, settings)]
+    await replaceDinner(db, ids[0], MONDAY, 'fajitas-poulet', 1)
+    await replaceDinner(db, ids[0], MONDAY, 'chili-tofu-haricots-rouges', 1)
+    await replaceDinner(db, ids[1], WEEK_2, 'fajitas-poulet', 1)
+    expect((await loadTaste(db)).aside).toEqual([])
+    await replaceDinner(db, ids[1], WEEK_2, 'chili-tofu-haricots-rouges', 1)
+    expect((await loadTaste(db)).aside).toEqual(['fajitas-poulet'])
+    await regenerateMenu(db, ids[1], WEEK_2, settings)
+    expect((await db.weeklyMenus.get(ids[1]))!.dinners.map(({ recipeId }) => recipeId)).not.toContain('fajitas-poulet')
+    expect((await loadTaste(db)).aside).toEqual(['fajitas-poulet'])
+    await proposeAgain(db, 'fajitas-poulet')
+    // Dîner coché avant que les repas se notent, puis recette notée par son nom.
+    await updateMealDay(db, MONDAY, (day) => ({ ...day, dinnerDone: true }))
+    const label = RECIPE_BY_ID.get('fajitas-poulet')!.name
+    await updateMealDay(db, '2001-01-02', (day) => withMeal(day, 'dejeuner', { source: 'recette', label, calories: 1, protein: 1, vegetables: true }))
+    expect(await loadTaste(db)).toEqual({ aside: [], made: { 'chili-tofu-haricots-rouges': 1, 'fajitas-poulet': 1 } })
+  })
+
+  it('lit les jours de séance du programme en cours et ceux déjà faits', () => {
+    const at = (date: string, programId: number, status: 'planned' | 'done') => ({ id: 1, templateKey: 'a', week: 1, date, programId, status })
+    const plan = { program: { id: 2 }, all: [at('a', 1, 'done'), at('b', 1, 'planned'), at('c', 2, 'planned')] }
+    expect(trainingDates(plan as Parameters<typeof trainingDates>[0])).toEqual(['a', 'c'])
   })
 
   it('remplace un dîner, coche, décoche et range en stock', async () => {
