@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BackupControls } from '../components/Backup'
 import { beep, unlockSound } from '../components/beep'
 import { Choices } from '../components/form'
+import { KnowledgePage } from '../components/KnowledgePage'
 import { LoadsPage } from '../components/LoadsPage'
 import { PhotoKeyCard } from '../components/PhotoKeyCard'
 import { Card, Screen } from '../components/Screen'
@@ -10,14 +11,16 @@ import { usePlan } from '../components/usePlan'
 import { WakeLockTest } from '../components/WakeLockTest'
 import { db } from '../db/db'
 import { PROFILE_ID } from '../db/program'
-import { WEEKDAYS } from '../engines/dates'
+import { toIsoDate, WEEKDAYS } from '../engines/dates'
 import { GOALS, REST_ADJUSTS, TONES, type Tone } from '../engines/profile'
 import type { ScreenProps } from './types'
 
 export function Profile({ onQuestionnaire, onCalibrate }: ScreenProps) {
   const plan = usePlan()
   const [loads, setLoads] = useState(false)
+  const [knowledge, setKnowledge] = useState(false)
   if (loads && plan) return <LoadsPage plan={plan} onCalibrate={() => onCalibrate()} onBack={() => setLoads(false)} />
+  if (knowledge && plan) return <KnowledgePage plan={plan} today={toIsoDate(new Date())} onBack={() => setKnowledge(false)} />
   return (
     <Screen title="Profil">
       <Card title="Mes réponses">
@@ -33,6 +36,12 @@ export function Profile({ onQuestionnaire, onCalibrate }: ScreenProps) {
           {plan ? 'Modifier mes réponses' : 'Remplir le questionnaire'}
         </button>
       </Card>
+      {plan && (
+        <Card title="Ce que je sais de toi">
+          <p>Ton rythme, tes pauses, ton poids, tes points forts, et ce qu’on a décidé ensemble.</p>
+          <button type="button" className="secondary" onClick={() => setKnowledge(true)}>Ouvrir</button>
+        </Card>
+      )}
       {plan && (
         <Card title="Mes charges" icon="haltere">
           <p>Tes poids sur chaque exercice. Tu ne sais pas quoi mettre ? Je te guide, à la salle comme à la maison.</p>

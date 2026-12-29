@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
-import { advise, groupProgress, type AdvisorContext } from './advisor'
+import { advise, groupProgress, mutedAdvice, realRhythm, typicalSession, type AdvisorContext, type Decision, type DecisionChoice } from './advisor'
 import { addDays } from './dates'
 import type { Feeling, Workout } from './workout'
 
@@ -121,5 +121,41 @@ describe('ce que le coach apprend', () => {
   it('reprend la décision sur les calories', () => {
     const energy = { status: 'baisse', note: 'note du coach' } as AdvisorContext['energy']
     expect(advise(context(weeksOf([0, 2, 4]), { energy }))[0]).toMatchObject({ id: 'energie', text: 'note du coach' })
+  })
+})
+
+describe('réponses aux conseils', () => {
+  const sessions = weeksOf([0, 2])
+  const today = addDays(DAY_ONE, 35)
+  const answer = (choice: DecisionChoice, daysAgo: number): Decision =>
+    ({ date: addDays(today, -daysAgo), adviceId: 'rythme-moins', choice, label: '' })
+  const after = (choice: DecisionChoice, daysAgo: number) => ids(advise(context(sessions, { decisions: [answer(choice, daysAgo)] })))
+
+  it('« Plus tard » fait taire le conseil 14 jours', () => {
+    expect(after('later', 0)).not.toContain('rythme-moins')
+    expect(after('later', 13)).not.toContain('rythme-moins')
+    expect(after('later', 14)).toContain('rythme-moins')
+  })
+
+  it('un réglage appliqué laisse 4 semaines avant d’en reparler', () => {
+    expect(after('applied', 27)).not.toContain('rythme-moins')
+    expect(after('applied', 28)).toContain('rythme-moins')
+  })
+
+  it('répondre à un conseil fait taire ceux qui touchent le même réglage', () => {
+    expect([...mutedAdvice([answer('applied', 0)], today)]).toEqual(['rythme-moins', 'rythme-jour', 'rythme-plus'])
+  })
+})
+
+describe('ce que le coach sait', () => {
+  it('rend le rythme, la durée et la pause habituels', () => {
+    const sessions = weeksOf([0, 2], { minutes: 50, pause: 200 })
+    expect(realRhythm(sessions, addDays(DAY_ONE, 33))).toBe(2)
+    expect(typicalSession(sessions)).toMatchObject({ sessions: 5, minutes: 50, pauses: { real: 160, planned: 120 } })
+  })
+
+  it('attend assez de recul', () => {
+    expect(realRhythm([session(0)], addDays(DAY_ONE, 7))).toBeNull()
+    expect(typicalSession([session(0), session(2)])).toBeNull()
   })
 })
