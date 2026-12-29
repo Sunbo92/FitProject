@@ -55,6 +55,8 @@ export interface Workout {
   /** Absent tant que la séance est en cours. */
   endedAt?: number
   warmupDone?: boolean
+  /** Séries d'approche faites sur un exercice : ni XP, ni records, ni progression. */
+  approach?: { exerciseId: string; done: number }
   /** Nombre de retours en arrière : l'écran se recharge avec les valeurs rétablies. */
   undos?: number
   exercises: ExerciseLog[]
@@ -140,6 +142,27 @@ export function undoSet(workout: Workout, index: number): Workout {
   return next
 }
 
+/** Repos court entre deux séries d'approche. */
+export const APPROACH_REST_SECONDS = 60
+
+/**
+ * Numéro (à partir de 0) de la série d'approche à faire sur cet exercice, ou null.
+ * Seul le premier exercice chargé de la séance en a : plus aucune après une série notée avec une charge.
+ */
+export function approachStep({ approach, exercises }: Workout, index: number, total: number): number | null {
+  if (exercises.some((e) => e.done.some((s) => s.weightKg !== undefined))) return null
+  const done = approach?.exerciseId === exercises[index].exerciseId ? approach.done : 0
+  return done < total ? done : null
+}
+
+/** Note une série d'approche faite (ou toutes, si on les passe) et lance le repos court. */
+export function logApproach(workout: Workout, index: number, done: number, now: number, rest = true): Workout {
+  const next: Workout = { ...workout, warmupDone: true, approach: { exerciseId: workout.exercises[index].exerciseId, done } }
+  if (rest) next.rest = { endsAt: now + APPROACH_REST_SECONDS * 1000, seconds: APPROACH_REST_SECONDS }
+  else delete next.rest
+  return next
+}
+
 /** Exercice qui porte la dernière série validée, ou null s'il n'y en a aucune. */
 export function lastSetIndex({ exercises }: Workout): number | null {
   let found: number | null = null
@@ -157,7 +180,8 @@ const setCount = (workout: Workout) => workout.exercises.reduce((total, e) => to
 export function stepBack(current: Workout, before: Workout): Workout {
   const next: Workout = { ...before, undos: (current.undos ?? 0) + 1 }
   delete next.rest
-  if (current.rest && setCount(current) === setCount(before)) next.rest = current.rest
+  const sameSets = setCount(current) === setCount(before) && current.approach?.done === before.approach?.done
+  if (current.rest && sameSets) next.rest = current.rest
   return next
 }
 

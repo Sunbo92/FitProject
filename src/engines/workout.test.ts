@@ -4,7 +4,9 @@ import { generateProgram } from './program'
 import {
   durationSeconds,
   lastSettings,
+  approachStep,
   lastSetIndex,
+  logApproach,
   logSet,
   nextExercise,
   replaceExercise,
@@ -59,6 +61,18 @@ describe('séance', () => {
     const workout = logSet(logSet(start, 1, set(20, 10, 1000)), 0, set(20, 10, 2000))
     expect(lastSetIndex(workout)).toBe(0)
     expect(lastSetIndex(undoSet(workout, 0))).toBe(1)
+  })
+
+  it('ne compte pas les séries d’approche, et n’en propose plus après une série chargée', () => {
+    const start = startWorkout(template, '2001-01-01', 0, true)
+    const one = logApproach(start, 0, 1, 1000)
+    expect(approachStep(one, 0, 2)).toBe(1)
+    expect(approachStep(one, 1, 2)).toBe(0)
+    expect(one.exercises[0].done).toEqual([])
+    expect(one.rest).toEqual({ endsAt: 61_000, seconds: 60 })
+    expect(stepBack(one, start).rest).toBeUndefined()
+    expect(approachStep(logApproach(start, 0, 2, 1000, false), 0, 2)).toBeNull()
+    expect(approachStep(logSet(start, 0, set(20, 10)), 1, 2)).toBeNull()
   })
 
   it('passe à l’exercice suivant puis revient à ceux laissés de côté', () => {

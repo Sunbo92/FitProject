@@ -94,6 +94,32 @@ export function startingLoad(exercise: Exercise, bodyWeightKg = DEFAULT_BODY_KG,
   return tidy(Math.max(1, Math.round((bodyWeightKg * startingShare(exercise)) / step)) * step)
 }
 
+/** Séries d'approche : part de la charge du jour, et répétitions. */
+const APPROACH = [{ share: 0.5, reps: 8 }, { share: 0.75, reps: 4 }]
+
+/**
+ * Séries d'approche avant la première série lourde, sur des charges qui existent.
+ * On écarte celles qui ne seraient pas plus faciles que la charge de travail (charge déjà minimale).
+ * Sur une machine d'assistance, c'est la part du poids soulevé qui est réduite : l'aide augmente.
+ */
+export function approachSets(
+  exercise: Exercise,
+  weightKg: number,
+  step: number,
+  bodyWeightKg = DEFAULT_BODY_KG,
+): { weightKg: number; reps: number }[] {
+  const assisted = isAssisted(exercise.id)
+  const sets: { weightKg: number; reps: number }[] = []
+  for (const { share, reps } of APPROACH) {
+    const wanted = assisted ? bodyWeightKg - share * (bodyWeightKg - weightKg) : weightKg * share
+    const floor = exercise.equipment === 'barre' ? EMPTY_BAR_KG : step
+    const load = tidy(Math.max(floor, Math.round(wanted / step) * step))
+    const easierThanWork = assisted ? load > weightKg && load < bodyWeightKg : load < weightKg
+    if (easierThanWork && load !== sets.at(-1)?.weightKg) sets.push({ weightKg: load, reps })
+  }
+  return sets
+}
+
 /** Formule d'Epley. */
 const estimateMax = (weightKg: number, reps: number) => weightKg * (1 + Math.min(reps, RELIABLE_REPS) / 30)
 

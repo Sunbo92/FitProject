@@ -28,13 +28,15 @@ import { EQUIPMENT, type Exercise } from '../engines/exercises'
 import { describeSession, describeSets, WARMUP_MINUTES } from '../engines/program'
 import { sessionAfter } from '../engines/schedule'
 import { RANKS, XP, type GameData } from '../engines/game'
-import { hasSettings, setInstruction, warmupInstruction } from '../engines/guide'
-import { stepOf, TRIAL_REPS, type Load } from '../engines/loads'
+import { hasSettings, loadInstruction, setInstruction, warmupInstruction } from '../engines/guide'
+import { approachSets, stepOf, TRIAL_REPS, type Load } from '../engines/loads'
 import { formatKg, nextIncreases, prescribe, adaptSet, type Target } from '../engines/progression'
 import {
   exerciseHistory,
   isAssisted,
+  approachStep,
   isExerciseOver,
+  logApproach,
   lastSetIndex,
   lastSettings,
   logSet,
@@ -140,13 +142,16 @@ function Setup({ exercise, settings, onReady, onSkip }: {
   )
 }
 
-function CurrentExercise({ session, index, history, settings, load, target, change, onNext, onSheet, onReplace }: {
+type Approach = ReturnType<typeof approachSets>
+
+function CurrentExercise({ session, index, history, settings, load, target, approach, change, onNext, onSheet, onReplace }: {
   session: Session
   index: number
   history: SetLog[][]
   settings: string
   load?: Load
   target: Target
+  approach: Approach
   change: Change
   onNext: () => void
   onSheet: () => void
@@ -163,6 +168,13 @@ function CurrentExercise({ session, index, history, settings, load, target, chan
   const last = history.at(-1)
   const [placing, setPlacing] = useState(target.kind === 'calibration' && entry.done.length === 0)
   const previousSet = entry.done.at(-1)
+  const step = approachStep(session, index, approach.length)
+
+  const approachDone = (done: number, rest: boolean) => {
+    unlockSound()
+    change((workout) => logApproach(workout, index, done, Date.now(), rest))
+    window.scrollTo(0, 0)
+  }
 
   const validate = () => {
     unlockSound()
@@ -224,6 +236,28 @@ function CurrentExercise({ session, index, history, settings, load, target, chan
           }}
           onSkip={skip}
         />
+        </>
+      ) : step !== null ? (
+        <>
+          <div className="target">
+            <p>
+              <strong>
+                {loadInstruction(exercise, approach[step].weightKg)} et fais {approach[step].reps} répétitions tranquilles.
+              </strong>
+            </p>
+            <p>Les séries d’approche préparent tes articulations et le geste. Elles ne comptent ni dans tes séries, ni en XP.</p>
+          </div>
+          <div className="dock">
+            <h2>Série d’approche {step + 1} sur {approach.length}</h2>
+            <div className="split">
+              <button type="button" className="secondary" onClick={() => approachDone(approach.length, false)}>
+                Sans approche
+              </button>
+              <button type="button" className="primary" onClick={() => approachDone(step + 1, true)}>
+                Approche faite
+              </button>
+            </div>
+          </div>
         </>
       ) : (
       <>
@@ -628,6 +662,14 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose, on
   const settingsOf = (item: ExerciseLog) => loadOf(item)?.settings ?? lastSettings([...previous, session], item.exerciseId)
   // Charge inconnue : on la cherche avant la première série, comme pendant la séance de calibrage.
   const unknown = !!entry && usesWeight(EXERCISE_BY_ID.get(entry.exerciseId)!) && entry.done.length === 0 && targetOf(entry).kind === 'calibration'
+  const approachOf = (item: ExerciseLog): Approach => {
+    const exercise = EXERCISE_BY_ID.get(item.exerciseId)!
+    const target = usesWeight(exercise) ? targetOf(item) : undefined
+    const load = loadOf(item)
+    // Charge à chercher, ou trouvée à l'instant : les séries d'essai ont déjà échauffé.
+    if (!target || target.kind === 'calibration' || (load?.at ?? 0) >= session.startedAt) return []
+    return target.weightKg === undefined ? [] : approachSets(exercise, target.weightKg, stepOf(exercise, load), bodyWeightKg)
+  }
   const done = session.exercises.reduce((total, e) => total + e.done.length, 0)
   const cardioLeft = session.cardio && !session.cardio.done
 
@@ -790,11 +832,13 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose, on
             {entry && (
               <li>
                 Va à ton premier exercice : {EXERCISE_BY_ID.get(entry.exerciseId)!.name}.{' '}
-                {warmupInstruction(
-                  EXERCISE_BY_ID.get(entry.exerciseId)!,
-                  targetOf(entry),
-                  exerciseHistory(previous, entry.exerciseId).length === 0,
-                )}
+                {approachOf(entry).length > 0
+                  ? 'Commence par les séries d’approche : je te donne les charges.'
+                  : warmupInstruction(
+                      EXERCISE_BY_ID.get(entry.exerciseId)!,
+                      targetOf(entry),
+                      exerciseHistory(previous, entry.exerciseId).length === 0,
+                    )}
               </li>
             )}
           </ol>
@@ -849,6 +893,7 @@ function Running({ session, previous, loads, gameData, bodyWeightKg, onClose, on
           settings={settingsOf(entry)}
           load={loadOf(entry)}
           target={targetOf(entry)}
+          approach={approachOf(entry)}
           change={change}
           onNext={goNext}
           onSheet={() => {

@@ -20,6 +20,11 @@ async function createProgram(page: Page) {
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name })
 
+async function skipApproach(page: Page) {
+  await expect(page.getByRole('heading', { name: /Série d’approche 1/ })).toBeVisible()
+  await button(page, 'Sans approche').click()
+}
+
 /** Cherche la charge si elle est inconnue, valide toutes les séries, puis donne le ressenti. */
 async function doExercise(page: Page) {
   const find = button(page, 'Trouver ma charge')
@@ -81,6 +86,7 @@ test('la charge monte après une séance réussie', async ({ page }) => {
   await button(page, 'Commencer la séance').click()
   await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
+  await skipApproach(page)
   await expect(page.getByText(/on monte à 45 kg/)).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Charge (kg)' })).toHaveValue('45')
   for (let i = 1; i <= 3; i++) {
@@ -128,6 +134,7 @@ test('après 3 semaines sans séance, la charge est allégée', async ({ page })
   await button(page, 'Commencer la séance').click()
   await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
+  await skipApproach(page)
   await expect(page.getByText(/On reprend en douceur à 35 kg/)).toBeVisible()
 })
 
@@ -206,6 +213,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   // Le premier exercice avait été remplacé : on prend le deuxième, qui a un historique.
   await button(page, 'Déroulé').click()
   await page.locator('button.row').nth(1).click()
+  await skipApproach(page)
   await expect(page.getByText(/La dernière fois/)).toBeVisible()
   const load = page.getByRole('textbox', { name: /kg|Aide/i })
   await expect(load).not.toHaveValue('')
@@ -282,6 +290,7 @@ test('30 minutes aujourd’hui, puis « Retour » après rechargement retire la 
   await button(page, 'Commencer la séance').click()
   await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
+  await skipApproach(page)
   await button(page, 'Déroulé').click()
   expect(await page.locator('button.row').count()).toBeLessThan(6)
   await button(page, 'Fermer').click()
@@ -292,4 +301,23 @@ test('30 minutes aujourd’hui, puis « Retour » après rechargement retire la 
   await button(page, 'Revenir en arrière').click()
   await expect(done).toHaveCount(0)
   await expect(button(page, 'Revenir en arrière')).toHaveCount(0)
+})
+
+test('séries d’approche sur le premier exercice : charges arrondies, sans XP ni série notée', async ({ page }) => {
+  await createProgram(page)
+  await addPastSession(page, 5, 'presse-cuisses', 40, 12)
+  await page.reload()
+  await button(page, 'Commencer la séance').click()
+  await button(page, 'Échauffement fait').click()
+  await expect(page.getByText(/Règle la charge sur 20 kg et fais 8 répétitions/)).toBeVisible()
+  await button(page, 'Approche faite').click()
+  await expect(page.getByRole('timer')).toHaveText(/1:00|0:5\d/)
+  await expect(page.getByText(/Règle la charge sur 30 kg et fais 4 répétitions/)).toBeVisible()
+  await button(page, 'Revenir en arrière').click()
+  await expect(page.getByRole('heading', { name: 'Série d’approche 1 sur 2' })).toBeVisible()
+  await button(page, 'Approche faite').click()
+  await button(page, 'Approche faite').click()
+  await expect(button(page, 'Valider la série 1')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Séries' }).getByText('✓')).toHaveCount(0)
+  await expect(page.getByText('+5 XP')).toHaveCount(0)
 })
