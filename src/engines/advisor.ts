@@ -1,5 +1,5 @@
 import { addDays, daysBetween, weekday, WEEKDAYS } from './dates'
-import type { AdaptiveNeeds } from './energy'
+import { realSessionsPerWeek, type AdaptiveNeeds } from './energy'
 import { MUSCLE_GROUPS, type Exercise, type MuscleGroup } from './exercises'
 import type { Goal, SessionMinutes } from './profile'
 import { SESSION_MINUTES } from './profile'
@@ -37,13 +37,41 @@ export interface AdvisorContext {
   /** 0 = lundi … 6 = dimanche. */
   trainingDays: number[]
   sessionMinutes: SessionMinutes
-  restAdjust?: number
   /** Toutes les séances ; celles en cours sont ignorées. */
   sessions: Workout[]
   /** Dates des pesées. */
   weighIns: string[]
   library: Map<string, Exercise>
   energy?: AdaptiveNeeds
+  /** Réponses déjà données aux conseils : elles les font taire un moment. */
+  decisions?: Decision[]
+}
+
+export type DecisionChoice = 'applied' | 'later'
+
+/** Ce que la personne a répondu à un conseil. */
+export interface Decision {
+  date: string
+  adviceId: AdviceId
+  choice: DecisionChoice
+  /** Titre du conseil, ou changement fait, tel qu'affiché dans le journal. */
+  label: string
+}
+
+/** « Plus tard » : le conseil revient au bout de 2 semaines. */
+const LATER_DAYS = 14
+/** Après un réglage, l'historique d'avant ne doit pas en réclamer un autre aussitôt. */
+const APPLIED_DAYS = 28
+/** Conseils qui parlent du même réglage : répondre à l'un fait taire les autres. */
+const FAMILIES: AdviceId[][] = [['rythme-moins', 'rythme-jour', 'rythme-plus'], ['duree', 'pauses']]
+const family = (id: AdviceId) => FAMILIES.find((ids) => ids.includes(id)) ?? [id]
+
+export function mutedAdvice(decisions: Decision[], today: string): Set<AdviceId> {
+  return new Set(
+    decisions
+      .filter((d) => daysBetween(d.date, today) < (d.choice === 'later' ? LATER_DAYS : APPLIED_DAYS))
+      .flatMap((d) => family(d.adviceId)),
+  )
 }
 
 const WEEKS = 4
@@ -80,7 +108,7 @@ const listDays = (days: number[]) => {
   const names = days.toSorted((a, b) => a - b).map(dayName)
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names.at(-1)}` : names[0]
 }
-const formatPause = (seconds: number) => {
+export const formatPause = (seconds: number) => {
   const rounded = Math.round(seconds / 15) * 15
   const minutes = Math.floor(rounded / 60)
   return minutes === 0 ? `${rounded} s` : rounded % 60 === 0 ? `${minutes} min` : `${minutes} min ${rounded % 60}`
@@ -157,7 +185,7 @@ function rhythm({ sessions, today, trainingDays, goal }: AdvisorContext): Advice
   return null
 }
 
-/** Écarts entre deux séries d'un même exercice, comparés au repos prévu. */
+/** Écarts entre deux séries d'un même exercice, comparés au repos prévu (réglage du repos compris). */
 function pauseOverrun(sessions: Workout[]): { real: number; planned: number } | null {
   const gaps: { real: number; planned: number }[] = []
   for (const session of sessions) {
@@ -172,18 +200,31 @@ function pauseOverrun(sessions: Workout[]): { real: number; planned: number } | 
   return { real: median(gaps.map((g) => g.real)) - SET_SECONDS, planned: median(gaps.map((g) => g.planned)) - SET_SECONDS }
 }
 
-function duration({ sessions, sessionMinutes, restAdjust = 0 }: AdvisorContext): Advice | null {
+/** Durée et pause habituelles sur les dernières séances complètes ; null sans assez de recul. */
+export function typicalSession(sessions: Workout[]) {
   const full = finished(sessions).filter((s) => !s.express).slice(-DURATION_SESSIONS)
   if (full.length < MIN_DURATION_SESSIONS) return null
-  const real = Math.round(median(full.map((s) => (s.endedAt! - s.startedAt) / 60_000)))
+  const minutes = Math.round(median(full.map((s) => (s.endedAt! - s.startedAt) / 60_000)))
+  return { sessions: full.length, minutes, pauses: pauseOverrun(full) }
+}
+
+/** Séances par semaine réellement faites ; null sans assez de recul. */
+export function realRhythm(sessions: Workout[], today: string): number | null {
+  const rhythm = realSessionsPerWeek(finished(sessions).map((s) => s.date), today, -1)
+  return rhythm < 0 ? null : rhythm
+}
+
+function duration({ sessions, sessionMinutes }: AdvisorContext): Advice | null {
+  const typical = typicalSession(sessions)
+  if (!typical) return null
+  const { minutes: real, pauses } = typical
   if (real < sessionMinutes + OVERTIME_MINUTES) return null
-  const pauses = pauseOverrun(full)
-  const constat = `Tes ${full.length} dernières séances ont duré ${real} minutes en moyenne, pour ${sessionMinutes} prévues.`
-  if (pauses && pauses.real >= pauses.planned + restAdjust + LONG_PAUSE_SECONDS) {
+  const constat = `Tes ${typical.sessions} dernières séances ont duré ${real} minutes en moyenne, pour ${sessionMinutes} prévues.`
+  if (pauses && pauses.real >= pauses.planned + LONG_PAUSE_SECONDS) {
     return {
       id: 'pauses',
       title: 'Où part ton temps',
-      text: `${constat} Le temps part dans les pauses : ${formatPause(pauses.real)} entre deux séries, pour ${formatPause(pauses.planned + restAdjust)} conseillées. Repars dès que le chrono sonne et tu retrouves ta durée, sans rien retirer à la séance.`,
+      text: `${constat} Le temps part dans les pauses : ${formatPause(pauses.real)} entre deux séries, pour ${formatPause(pauses.planned)} conseillées. Repars dès que le chrono sonne et tu retrouves ta durée, sans rien retirer à la séance.`,
     }
   }
   const longer = SESSION_MINUTES.find((minutes) => minutes > sessionMinutes && minutes + OVERTIME_MINUTES > real)
@@ -340,5 +381,8 @@ function energyAdvice({ energy }: AdvisorContext): Advice | null {
 /** Conseils du moment, du plus important au moins important. */
 export function advise(context: AdvisorContext): Advice[] {
   // Fatigue et rythme passent avant tout : ils décident si la personne continue à venir.
-  return [fatigue, rhythm, energyAdvice, duration, avoided, cardio, behind, weighIn].flatMap((rule) => rule(context) ?? [])
+  const muted = mutedAdvice(context.decisions ?? [], context.today)
+  return [fatigue, rhythm, energyAdvice, duration, avoided, cardio, behind, weighIn]
+    .flatMap((rule) => rule(context) ?? [])
+    .filter((advice) => !muted.has(advice.id))
 }
