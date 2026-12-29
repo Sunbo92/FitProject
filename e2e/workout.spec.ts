@@ -109,6 +109,7 @@ test('à plat au lancement : la séance part allégée', async ({ page }) => {
   await button(page, 'Commencer la séance').click()
   await button(page, /^À plat/).click()
   await button(page, 'Échauffement fait').click()
+  await skipApproach(page)
   await expect(page.getByText(/Séance allégée : 3\d/)).toBeVisible()
   await expect(page.getByRole('list', { name: 'Séries' }).getByRole('listitem')).toHaveCount(2)
 })
@@ -124,6 +125,7 @@ test('deux séances dures : le coach propose d’alléger la suivante, et elle l
   await button(page, 'Commencer la séance').click()
   await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
+  await skipApproach(page)
   await expect(page.getByText(/Séance allégée : 3\d/)).toBeVisible()
 })
 
@@ -308,6 +310,7 @@ test('séries d’approche sur le premier exercice : charges arrondies, sans XP 
   await addPastSession(page, 5, 'presse-cuisses', 40, 12)
   await page.reload()
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   await expect(page.getByText(/Règle la charge sur 20 kg et fais 8 répétitions/)).toBeVisible()
   await button(page, 'Approche faite').click()
