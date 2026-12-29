@@ -128,3 +128,43 @@ test('la journée : habitudes, dîner fait, autre jour, et tout est gardé', asy
   await expect(page.getByRole('button', { name: 'mardi 2 janvier, objectifs atteints' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Ce soir : fait ✓' })).toBeVisible()
 })
+
+test('le menu retient les recettes changées et cuisinées, et suit les jours de séance', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2035-01-01T10:00:00'))
+  await answer(page)
+  await page.getByRole('button', { name: 'Créer mon menu' }).click()
+  await page.getByRole('button', { name: 'C’est fait' }).click()
+  await expect(page.getByRole('heading', { name: 'Ce soir : fait ✓' })).toBeVisible()
+  const cooked = await page.locator('.mission-name, .rested p').first().innerText()
+  await page.getByRole('button', { name: 'Ma semaine' }).click()
+  await expect(page.getByText(/Les soirs de séance visent environ \d+ kcal et les autres \d+/)).toBeVisible()
+  await expect(page.getByText(/· jour de séance$/).first()).toBeVisible()
+
+  // La même recette, choisie puis changée deux soirs de suite.
+  const change = async (day: string, name?: string) => {
+    await page.getByRole('button', { name: `Changer : ${day}` }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Changer de dîner')
+    const option = name ? page.locator('.row').filter({ hasText: name }) : page.locator('.row').first()
+    const chosen = (await option.innerText()).split('\n')[0]
+    await option.click()
+    await expect(page.getByRole('button', { name: `${day} ${chosen}` })).toBeVisible()
+    return chosen
+  }
+  const disliked = await change('mercredi 3 janvier')
+  await change('mercredi 3 janvier')
+  await expect(page.getByRole('heading', { name: 'Je ne te propose plus' })).toHaveCount(0)
+  await change('jeudi 4 janvier', disliked)
+  await change('jeudi 4 janvier')
+  await expect(page.getByRole('heading', { name: 'Je ne te propose plus' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Changer : vendredi 5 janvier' }).click()
+  await expect(page.locator('.row').last()).toContainText(disliked)
+  await expect(page.locator('.row').last()).toContainText('Écartée')
+  await page.getByRole('button', { name: '‹ Menu' }).click()
+  await page.getByRole('button', { name: `${disliked} Toucher pour la proposer à nouveau` }).click()
+  await expect(page.getByRole('heading', { name: 'Je ne te propose plus' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Préparer la semaine suivante' }).click()
+  await page.getByRole('button', { name: 'Changer : lundi 8 janvier' }).click()
+  await expect(page.locator('.row').filter({ hasText: cooked })).toContainText('Déjà cuisinée 1 fois')
+})

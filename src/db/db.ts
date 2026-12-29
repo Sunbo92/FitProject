@@ -1,10 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Decision } from '../engines/advisor'
 import type { Load } from '../engines/loads'
 import type { MealDay } from '../engines/mealDay'
 import type { Menu } from '../engines/menu'
 import type { Profile } from '../engines/profile'
 import type { QuestInfo } from '../engines/quests'
 import type { CalibrationPart, Program as GeneratedProgram } from '../engines/program'
+import type { RecipeOn } from '../engines/taste'
 import type { BodyMeasures } from '../engines/tracking'
 import type { Workout } from '../engines/workout'
 import { toDinnerMenus, type FullDayMenu } from './migrateMenus'
@@ -36,6 +38,8 @@ export interface WeeklyMenu extends Menu {
   weekStart: string
   /** Quantité déjà achetée par ingrédient : les cases cochées de la liste de courses. */
   bought: Record<string, number>
+  /** Recettes changées à la main, avec leur soir ; absent tant que rien n'est changé. */
+  swaps?: RecipeOn[]
 }
 /** Ingrédient déclaré en stock, retiré des listes de courses jusqu'à nouvel ordre. */
 export interface PantryItem { id: string }
@@ -48,6 +52,9 @@ export interface XpEntry { id: number; date: string; source: 'session' | 'quest'
 export interface Quest extends QuestInfo { id: number }
 /** Succès et niveaux déjà fêtés à l'écran, pour ne les annoncer qu'une fois. */
 export interface Achievement { id: string; date: string }
+
+/** Journal des réponses aux conseils du coach. */
+export interface DecisionRow extends Decision { id: number }
 
 export class AppDatabase extends Dexie {
   profile!: EntityTable<Profile, 'id'>
@@ -62,6 +69,7 @@ export class AppDatabase extends Dexie {
   xpLog!: EntityTable<XpEntry, 'id'>
   quests!: EntityTable<Quest, 'id'>
   achievements!: EntityTable<Achievement, 'id'>
+  decisions!: EntityTable<DecisionRow, 'id'>
 
   constructor(name = 'fitcoach') {
     super(name)
@@ -86,6 +94,7 @@ export class AppDatabase extends Dexie {
     })
     this.version(4).stores({ mealDays: 'id' })
     this.version(5).stores({ loads: 'id' })
+    this.version(6).stores({ decisions: '++id, date' })
   }
 }
 

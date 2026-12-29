@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ingredientsJson from '../data/ingredients.json'
 import recipesJson from '../data/recipes.json'
 import {
-  AISLES, alternatives, dinnerDates, dinnerNutrition, dinnerTarget, generateMenu, isOnTarget, mondayOf,
+  AISLES, alternatives, dinnerDates, dinnerNutrition, dinnerTarget, dinnerTargetOn, generateMenu, isOnTarget, mondayOf, stillFits,
   roundForShopping, shoppingList, WEEKLY_LIMITS, type Menu, type MenuData, type MenuRequest, type Target,
 } from './menu'
 import { dailyNeeds, isAllowed, type Body } from './nutrition'
@@ -76,6 +76,70 @@ describe('dîners de la semaine', () => {
     expect(redone.dinners.slice(0, 2)).toEqual(first.dinners.slice(0, 2))
     expect(new Set(ids(redone)).size).toBe(5)
     expect(ids(make({ seed: 8, recent: ids(first) })).filter((id) => ids(first).includes(id))).toEqual([])
+  })
+})
+
+describe('soirs de séance', () => {
+  const WEEKS = [[0], [0, 3], [0, 2, 4], [0, 1, 3, 4]].map((days) => days.map((day) => DATES[day]))
+  const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0)
+
+  it('visent plus, sans changer le total de la semaine', () => {
+    expect(DATES.map((date) => dinnerTargetOn(date, { calories: 700, protein: 50 }, WEEKS[1]).calories)).toEqual([763, 658, 658, 763, 658])
+    for (const sessions of WEEKS) {
+      expect(Math.abs(total(DATES.map((date) => dinnerTargetOn(date, TARGET, sessions).calories)) - 5 * TARGET.calories)).toBeLessThanOrEqual(3)
+    }
+    for (const sessions of [[], DATES, ['2001-01-06']]) expect(dinnerTargetOn(DATES[0], TARGET, sessions)).toEqual(TARGET)
+  })
+
+  it.each(TARGETS)('$name : dîners plus copieux ces soirs-là, total tenu à 3 %', ({ target }) => {
+    WEEKS.forEach((sessions, seed) => {
+      const { dinners } = make({ target, sessions, seed })
+      const calories = (dinner: (typeof dinners)[number]) => dinnerNutrition(recipe(dinner.recipeId), dinner.portion, data).calories
+      const trained = dinners.filter(({ date }) => sessions.includes(date)).map(calories)
+      const others = dinners.filter(({ date }) => !sessions.includes(date)).map(calories)
+      expect(Math.min(...trained)).toBeGreaterThan(Math.max(...others))
+      expect(Math.abs(total([...trained, ...others]) / (5 * target.calories) - 1)).toBeLessThan(0.03)
+      expect(new Set(dinners.map(({ recipeId }) => recipeId)).size).toBe(5)
+      // Une séance reportée ne déclenche pas d'alerte sur un dîner déjà prévu.
+      expect(dinners.filter((dinner) => !stillFits(dinner, target, [], data))).toEqual([])
+    })
+  })
+})
+
+describe('goûts', () => {
+  it('ne proposent plus une recette écartée, sauf en dernier recours', () => {
+    const first = ids(make({ seed: 6 }))
+    for (let seed = 0; seed < 10; seed++) {
+      expect(ids(make({ seed, taste: { aside: first, made: {} } })).filter((id) => first.includes(id))).toEqual([])
+    }
+    const all = data.recipes.map(({ id }) => id)
+    expect(make({ taste: { aside: all, made: {} } }).dinners).toHaveLength(5)
+  })
+
+  it('favorisent les recettes cuisinées, sans répéter la semaine passée ni figer le menu', () => {
+    const SEEDS = Array.from({ length: 20 }, (_, seed) => seed)
+    const usual = SEEDS.flatMap((seed) => ids(make({ seed })))
+    const fits = alternatives({ dinners: [] }, DATES[0], TARGET, [], data).filter((item) => item.onTarget).map((item) => item.recipe.id)
+    // Des recettes que le moteur choisit peu de lui-même.
+    const rare = fits.toSorted((a, b) => usual.filter((id) => id === a).length - usual.filter((id) => id === b).length).slice(0, 8)
+    const made = Object.fromEntries(rare.map((id) => [id, 2]))
+    const seen = (taste?: MenuRequest['taste'], recent?: string[]) =>
+      SEEDS.flatMap((seed) => ids(make({ seed, taste, recent }))).filter((id) => id in made).length / SEEDS.length
+    const before = seen()
+    const favored = seen({ aside: [], made })
+    expect(favored).toBeGreaterThan(before + 1)
+    expect(favored).toBeLessThan(4)
+    expect(seen({ aside: [], made }, rare)).toBeLessThan(0.5)
+  })
+
+  it('classent les remplacements : cuisinées devant, écartées à la fin', () => {
+    const menu = make({ seed: 9 })
+    const plain = alternatives(menu, DATES[2], TARGET, [], data)
+    const liked = plain.filter((item) => item.onTarget).at(-1)!.recipe.id
+    const aside = plain[0].recipe.id
+    const list = alternatives(menu, DATES[2], TARGET, [], data, { aside: [aside], made: { [liked]: 1 } })
+    expect(list[0].recipe.id).toBe(liked)
+    expect(list.at(-1)).toMatchObject({ recipe: { id: aside }, aside: true })
   })
 })
 
