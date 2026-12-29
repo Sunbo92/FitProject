@@ -23,6 +23,8 @@ export interface EnergyContext {
   steps: Dated[]
   /** Lundis des semaines où les repas notés dépassaient nettement le repère. */
   overeatingWeeks?: string[]
+  /** Date du dernier changement d'objectif : les pesées d'avant visaient autre chose. */
+  goalSince?: string
 }
 
 export type EnergyStatus = 'apprentissage' | 'bon-rythme' | 'baisse' | 'hausse' | 'repas-d-abord'
@@ -79,7 +81,8 @@ export function realSessionsPerWeek(sessionDates: string[], today: string, plann
   if (!first || daysBetween(first, today) < MIN_HISTORY_DAYS) return planned
   const since = addDays(today, -HISTORY_DAYS)
   const done = sessionDates.filter((date) => date > since && date <= today).length
-  return Math.round((done / (HISTORY_DAYS / 7)) * 10) / 10
+  // Entre 3 et 4 semaines d'historique, on divise par le temps réellement écoulé.
+  return Math.round((done / (Math.min(HISTORY_DAYS, daysBetween(first, today) + 1) / 7)) * 10) / 10
 }
 
 /** Moyenne des pas notés sur 2 semaines ; absente avec moins de 5 jours notés. */
@@ -120,20 +123,24 @@ function verdictOf(trend: number, weightKg: number, goal: Goal): Verdict {
 
 interface Check { date: string; trend: number; verdict: Verdict; skipped: boolean; change: number }
 
+type OffsetContext = Pick<EnergyContext, 'weights' | 'goal' | 'today' | 'overeatingWeeks' | 'goalSince'>
+
 /**
  * Rejoue les points d'étape depuis la première pesée : tous les 15 jours, si le poids ne suit pas le rythme
  * visé, le repère bouge de 100 kcal. On ne baisse jamais quand les repas notés dépassaient déjà le repère :
  * le plan n'est alors pas en cause.
  */
-function checks({ weights, goal, today, overeatingWeeks = [] }: Pick<EnergyContext, 'weights' | 'goal' | 'today' | 'overeatingWeeks'>): Check[] {
-  const points = sorted(weights)
+function checks({ weights, goal, today, overeatingWeeks = [], goalSince = '' }: OffsetContext): Check[] {
+  const points = sorted(weights).filter((p) => p.date >= goalSince)
   if (points.length === 0) return []
   const result: Check[] = []
   let offset = 0
   for (let date = addDays(points[0].date, FIRST_CHECK_DAYS); date <= today; date = addDays(date, CHECK_EVERY_DAYS)) {
-    const trend = weightTrend(points, date)
+    // Pesées de la veille au plus tard : celle du jour ne doit pas changer une décision déjà affichée ce matin.
+    const eve = addDays(date, -1)
+    const trend = weightTrend(points, eve)
     if (trend === null) continue
-    const weightKg = points.findLast((p) => p.date <= date)!.value
+    const weightKg = points.findLast((p) => p.date <= eve)!.value
     const verdict = verdictOf(trend, weightKg, goal)
     // Trop vite pour une perte : on remonte. Trop lent : on baisse. L'inverse pour une prise de muscle.
     const eatMore = goal === 'muscle' ? verdict === 'trop-lent' : verdict === 'trop-vite'
@@ -148,11 +155,11 @@ function checks({ weights, goal, today, overeatingWeeks = [] }: Pick<EnergyConte
 }
 
 /** Kcal ajoutées ou retirées au repère, d'après l'évolution du poids. */
-export const calorieOffset = (context: Pick<EnergyContext, 'weights' | 'goal' | 'today' | 'overeatingWeeks'>): number =>
+export const calorieOffset = (context: OffsetContext): number =>
   checks(context).reduce((total, { change }) => total + change, 0)
 
 function noteOf(goal: Goal, trend: number | null, last: Check | undefined, offset: number): { status: EnergyStatus; note: string } {
-  const total = offset === 0 ? '' : ` En tout, ton repère est ${offset < 0 ? 'abaissé' : 'relevé'} de ${Math.abs(offset)} kcal par rapport au calcul de départ.`
+  const total = offset === 0 || offset === last?.change ? '' : ` En tout, ton repère est ${offset < 0 ? 'abaissé' : 'relevé'} de ${Math.abs(offset)} kcal par rapport au calcul de départ.`
   if (trend === null || !last) {
     return {
       status: 'apprentissage',
@@ -161,7 +168,9 @@ function noteOf(goal: Goal, trend: number | null, last: Check | undefined, offse
         : 'J’apprends encore à te connaître : pèse-toi une fois par semaine, le même jour au réveil, et j’ajusterai tes repères à ta vraie évolution.',
     }
   }
-  const pace = trend === 0 ? 'ton poids est stable' : `tu ${trend < 0 ? 'perds' : 'prends'} environ ${formatKg(trend)} kg par semaine`
+  // Une décision se justifie avec les chiffres du jour où elle a été prise, pas avec ceux de la pesée d'après.
+  const shown = last.change !== 0 || last.skipped ? last.trend : trend
+  const pace = Math.abs(shown) < 0.05 ? 'ton poids est stable' : `tu ${shown < 0 ? 'perds' : 'prends'} environ ${formatKg(shown)} kg par semaine`
   if (last.skipped) {
     return {
       status: 'repas-d-abord',
@@ -169,7 +178,7 @@ function noteOf(goal: Goal, trend: number | null, last: Check | undefined, offse
     }
   }
   if (last.change < 0) {
-    return { status: 'baisse', note: `Sur 4 semaines, ${pace} : c’est moins que prévu, j’ai retiré ${-last.change} kcal à ton repère.${total}` }
+    return { status: 'baisse', note: `Sur 4 semaines, ${pace} : ${goal === 'perte' ? 'la perte est plus lente que prévu' : 'c’est plus que prévu'}, j’ai retiré ${-last.change} kcal à ton repère.${total}` }
   }
   if (last.change > 0) {
     const why = goal === 'muscle' ? 'c’est trop peu pour construire du muscle' : 'c’est trop rapide pour garder tes muscles et ton énergie'

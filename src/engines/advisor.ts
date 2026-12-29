@@ -4,6 +4,7 @@ import { MUSCLE_GROUPS, type Constraint, type Equipment, type Exercise, type Mus
 import type { Goal, SessionMinutes } from './profile'
 import { SESSION_MINUTES } from './profile'
 import { isAvailable, type SessionTemplate } from './program'
+import { ABSENCE_DAYS } from './progression'
 import { addSet, isTuned, MAX_SETS, removeSet, swapExercise, type TimeBudget } from './volume'
 import { weekStart } from './tracking'
 import { isAssisted, performances, usesWeight, type Workout } from './workout'
@@ -55,6 +56,10 @@ export interface AdvisorContext {
   /** Matériel de la salle et zones sensibles, pour ne proposer qu'un exercice faisable. */
   equipment?: Equipment[]
   constraints?: Constraint[]
+  /** Début du programme en cours : la durée des séances d'un programme précédent ne dit rien de celui-ci. */
+  programStart?: string
+  /** Ce que sera la prochaine séance prévue. */
+  next?: { deload: boolean; boss: boolean }
 }
 
 export type DecisionChoice = 'applied' | 'later'
@@ -78,13 +83,16 @@ const LATER_DAYS = 14
 const APPLIED_DAYS = 28
 /** Conseils qui parlent du même réglage : répondre à l'un fait taire les autres. */
 const FAMILIES: AdviceId[][] = [['rythme-moins', 'rythme-jour', 'rythme-plus'], ['duree', 'pauses']]
-const family = (id: AdviceId) => FAMILIES.find((ids) => ids.includes(id)) ?? [id]
+/** Un nombre de séries qui vient de changer se laisse juger avant de changer dans l'autre sens. */
+const DOSAGE: AdviceId[] = ['retard', 'trop-dur']
+const family = ({ adviceId: id, choice }: Decision) =>
+  choice === 'applied' && DOSAGE.includes(id) ? DOSAGE : (FAMILIES.find((ids) => ids.includes(id)) ?? [id])
 
 export function mutedAdvice(decisions: Decision[], today: string): Set<AdviceId> {
   return new Set(
     decisions
       .filter((d) => daysBetween(d.date, today) < (d.choice === 'later' ? LATER_DAYS : APPLIED_DAYS))
-      .flatMap((d) => family(d.adviceId)),
+      .flatMap((d) => family(d)),
   )
 }
 
@@ -107,6 +115,12 @@ const MIN_CARDIO_SESSIONS = 4
 const FATIGUE_DAYS = 10
 const HARD_SHARE = 0.5
 const PROGRESS_SESSIONS = 4
+/** Au-delà, les gains faciles des débuts cacheraient un groupe qui ne bouge plus. */
+const PROGRESS_WINDOW = 8
+/** Un exercice absent des dernières séances est sorti du programme : il ne dit plus rien du groupe. */
+const CURRENT_SESSIONS = 12
+/** Un groupe qui gagne plus que ça progresse : dur ou non, on ne lui retire rien. */
+const PROGRESSING = 0.025
 const BEHIND_GAP = 0.08
 const AVOIDED_TIMES = 3
 export const HARD_SESSIONS = 3
@@ -132,13 +146,20 @@ const percent = (ratio: number) => `${ratio >= 0 ? '+' : '−'}${Math.abs(Math.r
 
 const finished = (sessions: Workout[]) => sessions.filter((s) => s.endedAt !== undefined).toSorted((a, b) => a.startedAt - b.startedAt)
 
-/** Séances faites pendant les dernières semaines entières (la semaine en cours ne compte pas). */
+/**
+ * Séances faites pendant les dernières semaines entières. Ne comptent pas : la semaine en cours, la toute première
+ * (commencée en route ou passée au calibrage) et les semaines vides d'une vraie coupure (vacances, maladie) :
+ * une absence ne dit rien du rythme habituel.
+ */
 function recentWeeks(sessions: Workout[], today: string): number[] | null {
   const dates = sessions.map((s) => s.date)
   const first = dates.toSorted()[0]
   if (!first) return null
   const current = weekStart(today)
-  const starts = Array.from({ length: WEEKS }, (_, i) => addDays(current, -7 * (i + 1))).filter((start) => start >= weekStart(first))
+  const days = [...dates.toSorted(), today]
+  const away = (start: string) =>
+    days.some((day, i) => i > 0 && day > addDays(start, 6) && days[i - 1] < start && daysBetween(days[i - 1], day) > ABSENCE_DAYS)
+  const starts = Array.from({ length: WEEKS }, (_, i) => addDays(current, -7 * (i + 1))).filter((start) => start > weekStart(first) && !away(start))
   if (starts.length < MIN_WEEKS) return null
   return starts.map((start) => dates.filter((date) => weekStart(date) === start).length)
 }
@@ -172,7 +193,7 @@ export function rhythm({ sessions, today, trainingDays, goal }: Pick<AdvisorCont
   if (!weeks) return null
   const missed = weeks.filter((count) => count < target).length
   if (missed >= MISSED_WEEKS && target > 2) {
-    const since = addDays(weekStart(today), -7 * weeks.length)
+    const since = addDays(weekStart(today), -7 * WEEKS)
     const attended = (day: number) => done.filter((s) => s.date >= since && weekday(s.date) === day).length
     const dropped = trainingDays.toSorted((a, b) => attended(a) - attended(b) || b - a)[0]
     const days = trainingDays.filter((day) => day !== dropped)
@@ -180,7 +201,7 @@ export function rhythm({ sessions, today, trainingDays, goal }: Pick<AdvisorCont
     return {
       id: 'rythme-moins',
       title: 'Un rythme qui te ressemble',
-      text: `Sur les ${weeks.length} dernières semaines, tu as fait ${usual} séance${usual > 1 ? 's' : ''} en moyenne pour ${target} prévues, et c’est le ${dayName(dropped)} qui saute le plus souvent. ${days.length} séances tenues valent mieux que ${target} prévues : je te propose le ${listDays(days)}, et tes semaines redeviennent gagnables.`,
+      text: `Sur tes ${weeks.length} dernières semaines d’entraînement, tu as fait ${usual} séance${usual > 1 ? 's' : ''} en moyenne pour ${target} prévues, et c’est le ${dayName(dropped)} qui saute le plus souvent. ${days.length} séances tenues valent mieux que ${target} prévues : je te propose le ${listDays(days)}, et tes semaines redeviennent gagnables.`,
       action: { type: 'days', days },
       actionLabel: `Passer à ${days.length} séances`,
     }
@@ -229,8 +250,8 @@ export function realRhythm(sessions: Workout[], today: string): number | null {
   return rhythm < 0 ? null : rhythm
 }
 
-function duration({ sessions, sessionMinutes }: AdvisorContext): Advice | null {
-  const typical = typicalSession(sessions)
+function duration({ sessions, sessionMinutes, programStart = '' }: AdvisorContext): Advice | null {
+  const typical = typicalSession(sessions.filter((s) => s.date >= programStart))
   if (!typical) return null
   const { minutes: real, pauses } = typical
   if (real < sessionMinutes + OVERTIME_MINUTES) return null
@@ -247,7 +268,7 @@ function duration({ sessions, sessionMinutes }: AdvisorContext): Advice | null {
     id: 'duree',
     title: 'Une durée réaliste',
     text: longer
-      ? `${constat} Tes pauses sont correctes : c’est la séance qui est trop pleine pour ${sessionMinutes} minutes. Soit tu prévois ${longer} minutes, soit tu choisis une durée plus courte au lancement et je retire les exercices les moins importants.`
+      ? `${constat} Tes pauses sont correctes : c’est la séance qui est trop pleine pour ${sessionMinutes} minutes. Soit tu prévois ${longer} minutes pour le même contenu, soit tu choisis une durée plus courte au lancement et je retire les exercices les moins importants.`
       : `${constat} Tes pauses sont correctes : la séance est trop pleine. Choisis une durée plus courte au lancement, je retire les exercices les moins importants.`,
     ...(longer && { action: { type: 'minutes', minutes: longer } as const, actionLabel: `Prévoir ${longer} minutes` }),
   }
@@ -266,7 +287,9 @@ function cardio({ sessions, goal }: AdvisorContext): Advice | null {
   }
 }
 
-function fatigue({ sessions, today }: AdvisorContext): Advice | null {
+function fatigue({ sessions, today, next }: AdvisorContext): Advice | null {
+  // Déjà allégée : rien à proposer de plus.
+  if (next?.deload) return null
   const recent = finished(sessions).filter((s) => !s.deload && daysBetween(s.date, today) <= FATIGUE_DAYS).slice(-2)
   if (recent.length < 2) return null
   const hard = (session: Workout) => {
@@ -277,15 +300,16 @@ function fatigue({ sessions, today }: AdvisorContext): Advice | null {
   return {
     id: 'fatigue',
     title: 'Deux séances dures d’affilée',
-    text: 'Tes deux dernières séances t’ont paru dures. Ce n’est pas un manque de volonté, c’est de la fatigue qui s’accumule. Je te propose une prochaine séance allégée : une série de moins et un cran en dessous. Tu repartiras plus fort, et tu ne perds rien.',
+    text: 'Tes deux dernières séances t’ont paru dures. Ce n’est pas un manque de volonté, c’est de la fatigue qui s’accumule. Je te propose une prochaine séance allégée : une série de moins et un cran en dessous. Tu repartiras plus fort, et tu ne perds rien.' +
+      (next?.boss ? ' C’est la séance du boss : il ne sera pas tenté cette fois.' : ''),
     action: { type: 'lighter' },
     actionLabel: 'Alléger la prochaine séance',
   }
 }
 
-/** Progrès de la force estimée (formule d'Epley) entre les 2 premières et les 2 dernières séances d'un exercice. */
+/** Progrès de la force estimée (formule d'Epley) entre le début et la fin des 8 dernières séances d'un exercice. */
 function exerciseProgress(sessions: Workout[], exercise: Exercise): number | null {
-  const history = performances(sessions, exercise.id)
+  const history = performances(sessions, exercise.id).slice(-PROGRESS_WINDOW)
   if (history.length < PROGRESS_SESSIONS) return null
   const strength = ({ sets }: (typeof history)[number]) => Math.max(...sets.map((s) => (s.weightKg ?? 0) * (1 + s.reps / 30)))
   const before = average(history.slice(0, 2).map(strength))
@@ -295,11 +319,11 @@ function exerciseProgress(sessions: Workout[], exercise: Exercise): number | nul
 
 export interface GroupProgress { group: MuscleGroup; progress: number; exercises: number }
 
-/** Progrès moyen par groupe musculaire, du plus fort au plus faible. */
+/** Progrès récent moyen par groupe musculaire, sur les exercices encore pratiqués, du plus fort au plus faible. */
 export function groupProgress(sessions: Workout[], library: Map<string, Exercise>): GroupProgress[] {
   const done = finished(sessions)
   const groups = new Map<MuscleGroup, number[]>()
-  const ids = new Set(done.flatMap((s) => s.exercises.map((e) => e.exerciseId)))
+  const ids = new Set(done.slice(-CURRENT_SESSIONS).flatMap((s) => s.exercises.map((e) => e.exerciseId)))
   for (const id of ids) {
     const exercise = library.get(id)
     if (!exercise || !usesWeight(exercise) || isAssisted(id)) continue
@@ -327,10 +351,10 @@ export function laggingGroup(sessions: Workout[], library: Map<string, Exercise>
 }
 
 /**
- * Groupes dont tous les exercices notés ont été jugés durs lors des 3 dernières séances où ils ont été travaillés.
+ * Pour chaque groupe : ses exercices notés ont-ils tous été jugés durs, séance après séance ?
  * Séances allégées, express et boss écartées : elles ne disent rien du dosage normal.
  */
-export function hardGroups(sessions: Workout[], library: Map<string, Exercise>): MuscleGroup[] {
+function hardVerdicts(sessions: Workout[], library: Map<string, Exercise>): Map<MuscleGroup, boolean[]> {
   const verdicts = new Map<MuscleGroup, boolean[]>()
   for (const session of finished(sessions).filter((s) => !s.deload && !s.express && !s.boss)) {
     const rated = session.exercises.filter((e) => e.feeling && e.done.length > 0)
@@ -339,14 +363,32 @@ export function hardGroups(sessions: Workout[], library: Map<string, Exercise>):
       verdicts.set(group, [...(verdicts.get(group) ?? []), hard])
     }
   }
-  return [...verdicts].filter(([, list]) => list.length >= HARD_SESSIONS && list.slice(-HARD_SESSIONS).every(Boolean)).map(([group]) => group)
+  return verdicts
+}
+
+/**
+ * Groupes jugés durs lors des 3 dernières séances où ils ont été travaillés, et qui ne progressent plus.
+ * Dur mais en progrès, c'est un entraînement qui marche : on n'y touche pas.
+ */
+export function hardGroups(sessions: Workout[], library: Map<string, Exercise>): MuscleGroup[] {
+  const progressing = new Set(groupProgress(sessions, library).filter((g) => g.progress > PROGRESSING).map((g) => g.group))
+  return [...hardVerdicts(sessions, library)]
+    .filter(([group, list]) => list.length >= HARD_SESSIONS && list.slice(-HARD_SESSIONS).every(Boolean) && !progressing.has(group))
+    .map(([group]) => group)
+}
+
+/** Groupes bien digérés : aucune des 3 dernières séances jugée dure. */
+export function easedGroups(sessions: Workout[], library: Map<string, Exercise>): MuscleGroup[] {
+  return [...hardVerdicts(sessions, library)]
+    .filter(([, list]) => list.length >= HARD_SESSIONS && !list.slice(-HARD_SESSIONS).some(Boolean))
+    .map(([group]) => group)
 }
 
 function behind({ sessions, library, templates, sessionMinutes }: AdvisorContext): Advice | null {
   const lagging = laggingGroup(sessions, library)
   if (!lagging) return null
   const { best, worst } = lagging
-  const constat = `Depuis tes débuts : ${groupName(best.group)} ${percent(best.progress)} de force, ${groupName(worst.group)} ${percent(worst.progress)}. C’est normal, chaque muscle a son rythme.`
+  const constat = `Sur tes dernières séances : ${groupName(best.group)} ${percent(best.progress)} de force, ${groupName(worst.group)} ${percent(worst.progress)}. C’est normal, chaque muscle a son rythme.`
   const advice = { id: 'retard', title: 'Tes points forts, ton point faible' } as const
   const video = 'revois le geste en vidéo, c’est souvent là que ça se joue'
   // Un groupe déjà jugé trop dur n'a pas besoin de volume en plus.
@@ -375,7 +417,7 @@ function tooHard({ sessions, library, templates }: AdvisorContext): Advice | nul
   return {
     id: 'trop-dur',
     title: 'Un groupe qui sature',
-    text: `Tu as jugé tes exercices du groupe ${groupName(group)} durs ${HARD_SESSIONS} séances de suite. Plutôt que de forcer, je te propose une série de moins sur ce groupe : tu récupères mieux, et tes charges repartent.`,
+    text: `Tu as jugé tes exercices du groupe ${groupName(group)} durs ${HARD_SESSIONS} séances de suite, sans progrès net pour l’instant. Plutôt que de forcer, je te propose une série de moins sur ce groupe : tu récupères mieux, et tes charges repartent.`,
     action: { type: 'fewer-sets', group },
     actionLabel: 'Retirer une série',
   }
@@ -459,7 +501,7 @@ function energyAdvice({ energy }: AdvisorContext): Advice | null {
   if (!energy || energy.status === 'apprentissage' || energy.status === 'bon-rythme') return null
   return {
     id: 'energie',
-    title: energy.status === 'repas-d-abord' ? 'Ton poids et tes repas' : 'J’ai ajusté tes repères',
+    title: energy.status === 'repas-d-abord' ? 'Ton poids et tes repas' : 'J’ai ajusté tes calories',
     text: energy.note,
   }
 }
@@ -468,7 +510,10 @@ function energyAdvice({ energy }: AdvisorContext): Advice | null {
 export function advise(context: AdvisorContext): Advice[] {
   // Fatigue et rythme passent avant tout : ils décident si la personne continue à venir.
   const muted = mutedAdvice(context.decisions ?? [], context.today)
+  // Quelqu'un de fatigué n'a besoin ni d'une série, ni d'une séance de plus ; et un seul allègement à la fois.
+  const tired = fatigue({ ...context, next: undefined }) !== null
+  const clashes = (id: AdviceId) => tired && (id === 'retard' || id === 'rythme-plus' || (id === 'trop-dur' && !muted.has('fatigue')))
   return [fatigue, rhythm, energyAdvice, duration, tooHard, avoided, cardio, behind, weighIn]
     .flatMap((rule) => rule(context) ?? [])
-    .filter((advice) => !muted.has(advice.id))
+    .filter((advice) => !muted.has(advice.id) && !clashes(advice.id))
 }

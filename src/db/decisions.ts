@@ -74,7 +74,7 @@ export async function tuneAtBlockEnd(db: AppDatabase, today: string, now: number
 
 /** Applique le réglage proposé et le note au journal, d'un bloc. Rend la phrase notée. */
 export async function applyAdvice(db: AppDatabase, advice: Advice & { action: ApplicableAction }, today: string, now = Date.now()): Promise<string> {
-  const tables = [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads, db.decisions]
+  const tables = [db.quests, db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads, db.decisions]
   return db.transaction('rw', tables, async () => {
     const { action } = advice
     const profile = await db.profile.get(PROFILE_ID)

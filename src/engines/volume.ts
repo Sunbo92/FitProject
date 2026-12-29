@@ -62,12 +62,13 @@ function retouch(
 }
 
 /**
- * Une série de plus par séance pour le groupe : sur son premier exercice (le plus complet) qui n'est pas déjà à 4 séries,
+ * Une série de plus par séance pour le groupe : sur son exercice le moins fourni (le plus complet en cas d'égalité), 4 séries au plus,
  * et seulement si la séance garde une durée tenable.
  */
 export function addSet(templates: SessionTemplate[], group: MuscleGroup, library: Map<string, Exercise>, budget: TimeBudget): TuneResult {
   return retouch(templates, group, library, 1, (candidates, template) => {
-    const chosen = candidates.find((e) => e.sets < MAX_SETS)
+    // Le moins fourni d'abord : une série retirée plus tôt revient là où elle manque.
+    const chosen = candidates.filter((e) => e.sets < MAX_SETS).toSorted((a, b) => a.sets - b.sets)[0]
     if (!chosen) return undefined
     const extra = (SECONDS_PER_SET + chosen.restSeconds) / 60
     return (budget.real ?? template.estimatedMinutes) + extra <= budget.planned + TOLERANCE_MINUTES ? chosen : 'time'

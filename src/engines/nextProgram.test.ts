@@ -120,6 +120,15 @@ describe('programme suivant', () => {
     expect(plan(history({ load: rising, minutes: 62 })).notes.join(' ')).not.toContain('prévues')
   })
 
+  it('ne remplit pas à nouveau une séance qui vient d’être réduite', () => {
+    const cut = plan(history({ load: rising, minutes: 75 })).program.templates
+    const estimated = Math.max(...cut.map((t) => t.estimatedMinutes))
+    // Même lenteur sur le contenu réduit : la durée est enfin tenue, le contenu ne doit pas remonter.
+    const next = plan(history({ load: rising, minutes: 60 }), { templates: cut })
+    expect(Math.max(...next.program.templates.map((t) => t.estimatedMinutes))).toBeLessThanOrEqual(estimated + 1)
+    expect(next.notes.join(' ')).not.toContain('prévues')
+  })
+
   it('suit les jours où la personne vient vraiment, sauf si elle préfère garder les siens', () => {
     const sessions = history({ load: rising, days: [1, 4] })
     const next = plan(sessions)

@@ -15,7 +15,7 @@ import { weekStart } from '../engines/tracking'
  */
 export function useNeeds(profile: Profile | null): AdaptiveNeeds | undefined {
   const today = toIsoDate(new Date())
-  const key = profile && [profile.sex, profile.birthYear, profile.heightCm, profile.goal, profile.trainingDays.length].join()
+  const key = profile && [profile.sex, profile.birthYear, profile.heightCm, profile.goal, profile.goalSince, profile.trainingDays.length].join()
   return useLiveQuery(async () => {
     if (!profile) return undefined
     const [weightKg, measures, sessions] = await Promise.all([latestWeight(db), db.measures.toArray(), db.sessions.toArray()])
@@ -27,9 +27,11 @@ export function useNeeds(profile: Profile | null): AdaptiveNeeds | undefined {
     const overeatingWeeks: string[] = []
     const first = weights.map((w) => w.date).sort()[0]
     if (first) {
-      const base = dailyNeeds({ ...body, activity: activityFor(profile.trainingDays.length) })
       const days = await loadMealDays(db, weekStart(first), today)
       for (let start = weekStart(first); start <= today; start = addDays(start, 7)) {
+        // Le poids de cette semaine-là : maigrir depuis ne doit pas rejuger le passé.
+        const then = weights.filter((w) => w.date <= addDays(start, 6)).toSorted((a, b) => a.date.localeCompare(b.date)).at(-1)
+        const base = dailyNeeds({ ...body, weightKg: then?.value ?? weightKg, activity: activityFor(profile.trainingDays.length) })
         if (weekNutrition(days, base, start, today).typical?.caloriesVerdict === 'dessus') overeatingWeeks.push(start)
       }
     }
@@ -41,6 +43,7 @@ export function useNeeds(profile: Profile | null): AdaptiveNeeds | undefined {
       weights,
       steps: measures.flatMap((m) => (m.steps === undefined ? [] : [{ date: m.date, value: m.steps }])),
       overeatingWeeks,
+      goalSince: profile.goalSince,
     })
   }, [key, today])
 }

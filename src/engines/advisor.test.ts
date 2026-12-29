@@ -54,6 +54,14 @@ describe('rythme', () => {
     expect(ids(advise(context(weeksOf([0, 3], { feeling: 'dur' }), { trainingDays: [0, 3] })))).not.toContain('rythme-plus')
   })
 
+  it('ne confond pas des vacances avec un rythme trop ambitieux', () => {
+    const before = weeksOf([0, 2, 4])
+    for (const day of [49, 56, 63]) {
+      expect(ids(advise(context(before, { today: addDays(DAY_ONE, day) })))).not.toContain('rythme-moins')
+      expect(ids(advise(context([...before, session(day)], { today: addDays(DAY_ONE, day + 1) })))).not.toContain('rythme-moins')
+    }
+  })
+
   it('attend 3 semaines entières avant de juger', () => {
     expect(advise(context([session(21), session(23)], { today: addDays(DAY_ONE, 30), weighIns: [addDays(DAY_ONE, 29)] }))).toEqual([])
   })
@@ -71,6 +79,28 @@ describe('durée et pauses', () => {
     const advice = advise(context(weeksOf([0, 2, 4], { minutes: 58 }), { sessionMinutes: 45 })).find((a) => a.id === 'duree')!
     expect(advice.action).toEqual({ type: 'minutes', minutes: 60 })
     expect(ids(advise(context(weeksOf([0, 2, 4], { minutes: 64 }))))).not.toContain('duree')
+  })
+})
+
+describe('conseils qui se croisent', () => {
+  const tiring = (more: Partial<AdvisorContext> = {}) => context(weeksOf([0, 2, 4], { feeling: 'dur' }), more)
+
+  it('ne propose pas d’alléger une séance déjà allégée, et prévient quand c’est le boss', () => {
+    expect(ids(advise(tiring({ next: { deload: true, boss: false } })))).not.toContain('fatigue')
+    expect(advise(tiring({ next: { deload: false, boss: true } }))[0].text).toContain('boss')
+    expect(advise(tiring())[0].text).not.toContain('boss')
+  })
+
+  it('juge la durée sur le programme en cours seulement', () => {
+    const long = context(weeksOf([0, 2, 4], { minutes: 75 }))
+    expect(ids(advise(long))).toContain('duree')
+    expect(ids(advise({ ...long, programStart: addDays(DAY_ONE, 33) }))).not.toContain('duree')
+  })
+
+  it('oublie un exercice sorti du programme pour comparer les groupes', () => {
+    const old = [0, 1, 2, 3].map((day) => session(day, { exerciseId: 'rowing-machine' }))
+    const now = Array.from({ length: 12 }, (_, i) => session(7 + i, { weightKg: 40 + i }))
+    expect(groupProgress([...old, ...now], EXERCISE_BY_ID).map((g) => g.group)).toEqual(['pectoraux'])
   })
 })
 
@@ -141,7 +171,14 @@ describe('ce que le coach apprend', () => {
     expect(hardGroups(hard, EXERCISE_BY_ID)).toEqual(['pectoraux'])
     expect(hardGroups([...hard, session(7, { feeling: 'correct' })], EXERCISE_BY_ID)).toEqual([])
     expect(hardGroups(hard.slice(1), EXERCISE_BY_ID)).toEqual([])
-    const advice = advise(context(weeksOf([0, 2, 4], { feeling: 'dur' }), { templates })).find((a) => a.id === 'trop-dur')!
+    // Dur mais en progrès : l'entraînement marche, on n'y touche pas.
+    expect(hardGroups([0, 2, 4, 7, 9].map((day, i) => session(day, { feeling: 'dur', weightKg: 40 + 5 * i })), EXERCISE_BY_ID)).toEqual([])
+    const tired = context(weeksOf([0, 2, 4], { feeling: 'dur' }), { templates })
+    // Un seul allègement à la fois : la séance allégée d'abord.
+    expect(ids(advise(tired))).toContain('fatigue')
+    expect(ids(advise(tired))).not.toContain('trop-dur')
+    const decisions = [{ date: tired.today, adviceId: 'fatigue' as const, choice: 'later' as const, label: '' }]
+    const advice = advise({ ...tired, decisions }).find((a) => a.id === 'trop-dur')!
     expect(advice.action).toEqual({ type: 'fewer-sets', group: 'pectoraux' })
     expect(advice.text).toContain('pectoraux durs 3 séances de suite')
   })
@@ -170,6 +207,12 @@ describe('réponses aux conseils', () => {
   const answer = (choice: DecisionChoice, daysAgo: number): Decision =>
     ({ date: addDays(today, -daysAgo), adviceId: 'rythme-moins', choice, label: '' })
   const after = (choice: DecisionChoice, daysAgo: number) => ids(advise(context(sessions, { decisions: [answer(choice, daysAgo)] })))
+
+  it('une série ajoutée n’est pas retirée la semaine suivante', () => {
+    const answer = (choice: DecisionChoice) => [...mutedAdvice([{ date: DAY_ONE, adviceId: 'retard', choice, label: '' }], addDays(DAY_ONE, 7))]
+    expect(answer('applied')).toEqual(['retard', 'trop-dur'])
+    expect(answer('later')).toEqual(['retard'])
+  })
 
   it('« Plus tard » fait taire le conseil 14 jours', () => {
     expect(after('later', 0)).not.toContain('rythme-moins')

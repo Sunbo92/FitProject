@@ -121,7 +121,7 @@ function figure({ progress = 0, sessions }: Review, exercise: Exercise): string 
 }
 
 function whyChanged(review: Review, exercise: Exercise): string {
-  if (review.verdict === 'acquis') return 'tu tiens le haut de la fourchette deux séances de suite, c’est acquis'
+  if (review.verdict === 'acquis') return 'tu tiens le maximum demandé deux séances de suite, c’est acquis'
   return `${figure(review, exercise)}, ${review.verdict === 'baisse' ? 'ça recule' : 'ça ne bouge plus'}`
 }
 
@@ -184,7 +184,10 @@ export function planNextProgram(input: NextProgramInput): NextProgramPlan {
   const typical = typicalSession(done)
   const estimated = average(templates.map((t) => t.estimatedMinutes))
   const over = typical !== null && typical.minutes > settings.sessionMinutes + OVERTIME_MINUTES
-  const limitMinutes = over ? Math.max(settings.sessionMinutes - MAX_CUT_MINUTES, Math.round((settings.sessionMinutes * estimated) / typical.minutes)) : undefined
+  const slow = typical !== null && typical.minutes > estimated + OVERTIME_MINUTES
+  const fitting = typical === null ? 0 : Math.max(settings.sessionMinutes - MAX_CUT_MINUTES, Math.round((settings.sessionMinutes * estimated) / typical.minutes))
+  // Séances qui tiennent, mais plus lentes que l'estimation : on garde le contenu sans en rajouter, sinon il déborderait à nouveau.
+  const limitMinutes = over ? fitting : slow ? Math.max(fitting, ...templates.map((t) => t.estimatedMinutes)) : undefined
 
   const program = generateProgram({ ...settings, trainingDays }, library, input.startDate, input.guided, {
     templates, keepSets: true, change, avoid, limitMinutes,
@@ -195,6 +198,7 @@ export function planNextProgram(input: NextProgramInput): NextProgramPlan {
   const fresh = new Set<string>()
   const told = new Set<string>()
   const unjudged: string[] = []
+  let removed = 0
   for (const template of templates) {
     const after = program.templates.find(({ key }) => key === template.key)
     for (const { exerciseId, slot } of template.exercises) {
@@ -216,10 +220,12 @@ export function planNextProgram(input: NextProgramInput): NextProgramPlan {
         if (!current.has(other.id)) fresh.add(other.id)
         swaps.push(`${exercise.name} → ${other.name}`)
         changed.push(`${quote(exercise)} : ${reason}. ${quote(other)} prend sa place, pour relancer les mêmes muscles autrement.`)
-      } else if (limitMinutes !== undefined && typical) {
+      } else if (over) {
+        removed++
         changed.push(`${quote(exercise)} sort du programme : tes séances durent ${typical.minutes} minutes pour ${settings.sessionMinutes} prévues.`)
       } else {
-        changed.push(`${quote(exercise)} sort du programme${reason ? ` : ${reason}` : ''}.`)
+        removed++
+        changed.push(`${quote(exercise)} sort du programme : ${reason ?? 'il ne tenait plus dans ta durée de séance'}.`)
       }
     }
   }
@@ -229,8 +235,9 @@ export function planNextProgram(input: NextProgramInput): NextProgramPlan {
     const names = unjudged.length > 1 ? `${unjudged.slice(0, -1).join(', ')} et ${unjudged.at(-1)}` : unjudged[0]
     kept.push(`Moins de ${MIN_REVIEW_SESSIONS} séances, pas assez pour juger : je garde ${names}.`)
   }
-  if (limitMinutes !== undefined && typical) {
-    notes.push(`Tes séances durent ${typical.minutes} minutes pour ${settings.sessionMinutes} prévues : j’ai prévu un contenu qui tient vraiment dans ton temps.`)
+  if (over) {
+    const lighter = average(program.templates.map((t) => t.estimatedMinutes)) < estimated
+    notes.push(`Tes séances durent ${typical.minutes} minutes pour ${settings.sessionMinutes} prévues : ${lighter ? 'j’ai prévu un contenu qui tient vraiment dans ton temps' : 'le contenu est déjà au plus court, c’est sur les pauses que tu peux gagner du temps'}.`)
   }
   if (fresh.size > 0) {
     const weighted = [...fresh].some((id) => usesWeight(library.get(id)!))
@@ -239,6 +246,6 @@ export function planNextProgram(input: NextProgramInput): NextProgramPlan {
     notes.push('Tu repars de tes charges actuelles, avec le même nombre de séries.')
   }
 
-  const label = `Programme suivant : ${plural(keptCount, 'exercice')} gardé${keptCount > 1 ? 's' : ''}, ${changed.length} changé${changed.length > 1 ? 's' : ''}${swaps.length > 0 ? ` (${swaps.join(', ')})` : ''}${days?.applied ? `. Jours : ${listDays(days.days)}` : ''}`
+  const label = `Programme suivant : ${plural(keptCount, 'exercice')} gardé${keptCount > 1 ? 's' : ''}, ${changed.length - removed} changé${changed.length - removed > 1 ? 's' : ''}${removed > 0 ? `, ${removed} retiré${removed > 1 ? 's' : ''}` : ''}${swaps.length > 0 ? ` (${swaps.join(', ')})` : ''}${days?.applied ? `. Jours : ${listDays(days.days)}` : ''}`
   return { program, trainingDays, days, kept, changed, notes, label }
 }

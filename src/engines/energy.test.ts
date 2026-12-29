@@ -56,6 +56,20 @@ describe('évolution du poids', () => {
     expect(needs.note).toContain('100 kcal')
   })
 
+  it('ne change pas de décision quand la pesée du jour arrive', () => {
+    const today = addDays(DAY_ONE, 21)
+    const morning = adaptiveNeeds(person({ weights: weekly(85, 0, 2), today }))
+    const after = adaptiveNeeds(person({ weights: [...weekly(85, 0, 2), { date: today, value: 82 }], today }))
+    expect(morning.offset).toBe(-100)
+    expect(after).toMatchObject({ offset: -100, note: morning.note })
+  })
+
+  it('repart de zéro quand l’objectif change', () => {
+    const losing = { weights: weekly(85, -0.6, 8), today: addDays(DAY_ONE, 58), goal: 'forme' as const }
+    expect(calorieOffset(losing)).toBeGreaterThan(0)
+    expect(calorieOffset({ ...losing, goalSince: addDays(DAY_ONE, 56) })).toBe(0)
+  })
+
   it('ne baisse pas si les repas notés dépassaient déjà le repère', () => {
     const today = addDays(DAY_ONE, 21)
     const needs = adaptiveNeeds(person({ weights: weekly(85, 0, 3), today, overeatingWeeks: [addDays(DAY_ONE, 7)] }))

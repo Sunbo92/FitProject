@@ -71,6 +71,17 @@ describe('séance du jour', () => {
     expect(sessionLoad(slow.at(-1), history)).toMatchObject({ boss: true, deload: false })
   })
 
+  it('remet le boss quand ses charges reprennent après une longue absence', () => {
+    const own = planned.map((s, i) => ({ ...s, templateKey: i % 2 ? 'b' : 'a' }))
+    const last = own.at(-1)!
+    const at = (date: string, templateKey: string) => ({ date, templateKey, startedAt: Date.parse(date) })
+    const day = addDays(START, 45)
+    // Revenu il y a 3 jours, mais pas refait cette séance type depuis l'arrêt.
+    const back = sessionLoad(last, { planned: own, today: day, sessions: [at(addDays(START, 15), 'b'), at(addDays(START, 42), 'a')] })
+    expect(back).toMatchObject({ boss: false, deload: false, skipped: expect.stringContaining('27 jours') })
+    expect(sessionLoad(last, { planned: own, today: day, sessions: [at(addDays(START, 38), 'b'), at(addDays(START, 42), 'a')] }).boss).toBe(true)
+  })
+
   it('« à plat » allège n’importe quelle séance, boss compris', () => {
     expect(sessionLoad(planned[0], { planned, today }, { form: 'plat' })).toEqual({ boss: false, deload: true, reason: 'form' })
     expect(sessionLoad(boss, { planned, today }, { form: 'plat' })).toEqual({ boss: false, deload: true, reason: 'form' })

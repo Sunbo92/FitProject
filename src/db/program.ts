@@ -1,5 +1,5 @@
 import { EXERCISE_BY_ID } from '../data/exercises'
-import { addDays } from '../engines/dates'
+import { addDays, weekday } from '../engines/dates'
 import { sameTraining, type Profile } from '../engines/profile'
 import { isKnown, loadedExercises, needsCalibration } from '../engines/loads'
 import { planNextProgram, type NextProgramPlan } from '../engines/nextProgram'
@@ -7,6 +7,7 @@ import { CALIBRATION_KEY, calibrationParts, generateCalendar, generateProgram, i
 import { shiftDates } from '../engines/schedule'
 import { retune } from '../engines/volume'
 import type { AppDatabase, PlannedSession, Program } from './db'
+import { weekStart } from '../engines/tracking'
 import { latestWeight } from './tracking'
 
 export const PROFILE_ID = 1
@@ -85,6 +86,7 @@ export async function saveProfile(db: AppDatabase, profile: Profile, today: stri
       ...previous,
       ...profile,
       id: PROFILE_ID,
+      ...(previous && previous.goal !== profile.goal && { goalSince: today }),
     })
     if (knownWeight !== profile.weightKg) {
       const measure = await db.measures.where('date').equals(today).first()
@@ -97,7 +99,7 @@ export async function saveProfile(db: AppDatabase, profile: Profile, today: stri
   })
 }
 
-const TABLES = (db: AppDatabase) => [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads, db.decisions]
+const TABLES = (db: AppDatabase) => [db.quests, db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads, db.decisions]
 
 /** Retire les séances à venir pas encore faites et rend la date où le nouveau programme peut commencer. */
 async function clearUpcoming(db: AppDatabase, today: string, startDate: string): Promise<string> {
@@ -182,7 +184,7 @@ export async function createNextProgram(db: AppDatabase, today: string, keepDays
 
 /**
  * Change les jours ou la durée des séances sans repartir de la semaine 1 : le programme en cours reste,
- * ses séances restantes sont replacées sur les nouveaux jours et ses séances types refaites pour la nouvelle durée.
+ * ses séances restantes sont replacées sur les nouveaux jours, et ses séances types refaites si la durée raccourcit.
  * Un passage entre corps entier et haut/bas change toute l'organisation : là, un nouveau programme est créé.
  */
 export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile, 'trainingDays' | 'sessionMinutes'>>, today: string): Promise<void> {
@@ -201,7 +203,10 @@ export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile
     }
     await db.profile.put(profile)
 
-    if (profile.sessionMinutes !== before.sessionMinutes) {
+    if (profile.sessionMinutes > before.sessionMinutes) {
+      // Durée allongée parce que les séances débordent : le contenu reste, sinon il déborderait encore.
+      await db.programs.update(program.id, { minutes: profile.sessionMinutes })
+    } else if (profile.sessionMinutes !== before.sessionMinutes) {
       const { templates, tuning } = rebuild(profile, program, program.startDate, program.guided, before.sessionMinutes)
       await db.programs.update(program.id, { templates, minutes: profile.sessionMinutes, ...(tuning && { tuning }) })
     }
@@ -221,7 +226,9 @@ export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile
     const calibrations = pending.filter((s) => s.calibration)
     const busyToday = (await db.sessions.where('date').equals(today).count()) > 0
     const earliest = busyToday ? addDays(today, 1) : today
-    const from = pending[0].date > earliest ? pending[0].date : earliest
+    let from = pending[0].date > earliest ? pending[0].date : earliest
+    // La première séance quitte elle aussi un jour qui n'est plus choisi.
+    while (!profile.trainingDays.includes(weekday(from))) from = addDays(from, 1)
     const dates = shiftDates(Array<string>(calibrations.length + weeks.length).fill(from), profile.trainingDays, from)
 
     for (const [i, session] of calibrations.entries()) await db.plannedSessions.update(session.id, { date: dates[i], week })
@@ -232,6 +239,14 @@ export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile
       else await db.plannedSessions.add({ ...entry, programId: program.id, status: 'planned' })
     }
     await db.plannedSessions.bulkDelete(normal.slice(weeks.length).map((s) => s.id))
+
+    // L'objectif de la semaine suit le nouveau rythme, sauf s'il est déjà atteint.
+    const period = weekStart(today)
+    const goal = await db.quests.where('period').equals(period).filter((q) => q.type === 'semaine').first()
+    if (!goal) return
+    const now = (await db.plannedSessions.where('date').between(period, addDays(period, 6), true, true).toArray()).filter((s) => s.programId === program.id)
+    const done = now.filter((s) => s.status === 'done').length
+    if (done < goal.target) await db.quests.update(goal.id, { target: Math.max(1, done, Math.min(perWeek, now.length)) })
   })
 }
 

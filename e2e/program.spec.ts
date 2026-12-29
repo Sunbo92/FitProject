@@ -100,6 +100,7 @@ test('à la fin du programme, la suite garde ce qui progresse et change ce qui s
   await page.getByRole('button', { name: 'Programme' }).click()
   await expect(page.getByRole('heading', { name: 'Ta suite sur mesure' })).toBeVisible()
   await expect(page.getByText(/« Presse à cuisses » : 0 % de force sur tes 8 dernières séances, ça ne bouge plus\. « .+ » prend sa place/)).toBeVisible()
+  await page.getByText('Ce que je garde, et pourquoi').click()
   await expect(page.getByText(/« Rowing machine poitrine appuyée » : \+\d+ % de force sur tes 8 dernières séances\. Je le garde\./)).toBeVisible()
   await expect(page.getByText(/Moins de 4 séances, pas assez pour juger : je garde « Développé/)).toBeVisible()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true })

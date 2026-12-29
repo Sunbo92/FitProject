@@ -47,11 +47,20 @@ export function NextProgram({ weeks, today }: { weeks: number; today: string }) 
     <Card title="Ta suite sur mesure">
       <p>
         Tes {weeks} semaines sont passées, bravo. J’ai relu tes séances exercice par exercice pour bâtir les {plan.program.weeks} suivantes
-        {isFullBody(plan.trainingDays) ? ' : toujours en corps entier, et rien qui demande un pareur.' : ', sans rien qui demande un pareur.'}
+        {isFullBody(plan.trainingDays) ? ' : toujours en corps entier, avec des exercices que tu peux faire sans aide.' : ', avec des exercices que tu peux faire sans aide.'}
       </p>
       <Lines title="Ce qui change" lines={plan.changed} />
       {plan.changed.length === 0 && <p>Aucun exercice à changer : rien ne stagne assez pour ça.</p>}
-      <Lines title="Ce que je garde" lines={plan.kept} />
+      {plan.kept.length > 0 && (
+        <details>
+          <summary>Ce que je garde, et pourquoi</summary>
+          <ul>
+            {plan.kept.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {days && (
         <>
           <h3>Tes jours</h3>

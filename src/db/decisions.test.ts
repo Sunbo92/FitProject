@@ -6,6 +6,7 @@ import { exportBackup, importBackup, readBackup } from './backup'
 import { AppDatabase } from './db'
 import { weekday } from '../engines/dates'
 import { applyAdvice, canApply, postponeAdvice, rebuildsProgram, type ApplicableAction } from './decisions'
+import { syncQuests } from './game'
 import { loadPlan, PROFILE_ID, saveProfile, skipCalibration } from './program'
 import { finishSession, startSession } from './workout'
 
@@ -60,7 +61,24 @@ describe('appliquer un conseil', () => {
     ])
   })
 
-  it('change la durée : les séances types s’allongent, le programme et son calendrier restent', async () => {
+  it('moins de séances : l’objectif de la semaine baisse aussi, sauf s’il est atteint', async () => {
+    const db = await open('goal')
+    await skipCalibration(db)
+    await syncQuests(db, TODAY)
+    const goal = async () => (await db.quests.filter((q) => q.type === 'semaine').first())!.target
+    expect(await goal()).toBe(3)
+    await applyAdvice(db, advice({ type: 'days', days: [0, 2] }), TODAY)
+    await syncQuests(db, TODAY)
+    expect(await goal()).toBe(2)
+    // La séance d'aujourd'hui quitte le lundi si le lundi n'est plus choisi.
+    await applyAdvice(db, advice({ type: 'days', days: [2, 4] }), TODAY)
+    expect((await loadPlan(db, TODAY))!.upcoming.slice(0, 3).map((s) => weekday(s.date))).toEqual([2, 4, 2])
+    for (const s of (await loadPlan(db, TODAY))!.upcoming.slice(0, 2)) await db.plannedSessions.update(s.id, { status: 'done' })
+    await applyAdvice(db, advice({ type: 'days', days: [0, 2, 4] }), TODAY)
+    expect(await goal()).toBe(2)
+  })
+
+  it('allonge la durée sans remplir la séance, qui déborderait encore : programme et calendrier restent', async () => {
     const db = await open('minutes')
     const before = (await loadPlan(db, TODAY))!
     const label = await applyAdvice(db, advice({ type: 'minutes', minutes: 60 }), TODAY)
@@ -69,10 +87,8 @@ describe('appliquer un conseil', () => {
     const plan = (await loadPlan(db, TODAY))!
     expect(plan.program.id).toBe(before.program.id)
     expect(plan.upcoming).toEqual(before.upcoming)
-    expect(plan.program.templates[0].estimatedMinutes).toBeGreaterThan(before.program.templates[0].estimatedMinutes)
-    // Les exercices d'avant gardent leur place.
-    const ids = (p: typeof plan) => p.program.templates[0].exercises.map((e) => e.exerciseId)
-    expect(ids(plan)).toEqual(expect.arrayContaining(ids(before)))
+    expect(plan.program.templates).toEqual(before.program.templates)
+    expect(plan.program.minutes).toBe(60)
   })
 
   it('change le repos sans toucher au programme', async () => {

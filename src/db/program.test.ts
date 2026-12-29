@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { addDays } from '../engines/dates'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
 import { addCalibration, createNextProgram, createProgram, loadPlan, planNext, postponeSession, removeSpotterExercises, restoreDates, saveProfile, skipCalibration } from './program'
@@ -34,6 +35,15 @@ describe('programme enregistré', () => {
     expect(plan.upcoming).toHaveLength(16)
     expect(plan.upcoming[0]).toMatchObject({ date: '2001-01-08', programId: plan.program.id, week: 1 })
     expect(await db.measures.toArray()).toMatchObject([{ date: MONDAY, weightKg: 70 }])
+  })
+
+  it('retient la date d’un changement d’objectif, et la garde ensuite', async () => {
+    await saveProfile(db, profile, MONDAY)
+    expect((await db.profile.get(1))!.goalSince).toBeUndefined()
+    const goal = profile.goal === 'perte' ? 'forme' : 'perte'
+    await saveProfile(db, { ...profile, goal }, addDays(MONDAY, 9))
+    await saveProfile(db, { ...profile, goal, tone: 'exigeant' }, addDays(MONDAY, 12))
+    expect((await db.profile.get(1))!.goalSince).toBe(addDays(MONDAY, 9))
   })
 
   it('garde le programme si seules les autres réponses changent', async () => {

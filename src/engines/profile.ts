@@ -42,6 +42,8 @@ export interface Profile extends TrainingSettings {
   why?: string
   target?: string
   food: { servings: number; excluded: string[] }
+  /** Date du dernier changement d'objectif ; absente s'il n'a jamais changé. */
+  goalSince?: string
   /** Ton du coach, bienveillant par défaut. */
   tone?: Tone
   /** Repos plus court ou plus long que le conseil, appliqué aux séances suivantes. */

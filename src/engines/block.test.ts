@@ -35,7 +35,7 @@ describe('bilan de fin de bloc', () => {
   it('annonce la suite selon la place dans le programme', () => {
     const lines = (programOver: boolean, tunings: string[] = []) =>
       nextBlockSettings({ report: report(3), programOver, weeklyGoal: 2, freeWeights: true, tunings, sessions, library: EXERCISE_BY_ID }).join(' ')
-    expect(lines(false)).toMatch(/Même programme.*Pas encore assez de recul.*2 séances pour 8 prévues : la priorité du prochain bloc, c’est de venir/)
+    expect(lines(false)).toMatch(/Même programme.*Pas encore assez de recul.*2 séances en 4 semaines, pour 2 par semaine prévues : la priorité du prochain bloc, c’est de venir/)
     expect(lines(true)).toMatch(/suite sur mesure.*poids libres/)
     expect(lines(false, ['Dos en retard.'])).toMatch(/Même programme.*Dos en retard\. 2 séances/)
   })
@@ -77,6 +77,21 @@ describe('bilan de fin de bloc', () => {
       expect(all.find((e) => e.exerciseId === 'leg-curl-assis')!.sets).toBe(2)
       expect(all.find((e) => e.exerciseId === 'presse-cuisses')!.sets).toBe(3)
       expect(all.some((e) => e.exerciseId === 'shoulder-press-machine')).toBe(false)
+    })
+
+    it('ne retire rien à un groupe dur qui progresse, et rend une série retirée au groupe bien digéré', () => {
+      const day = [0, 3, 7, 10, 14]
+      const legs = (feeling: 'dur' | 'correct', step: number) => day.map((d, i) => work(d, 'presse-cuisses', 80 + step * i, { feeling }))
+      const run = (sessions: Workout[], from = templates, sessionMinutes: 30 | 60 = 60) =>
+        blockTunings({ today: '2027-01-25', sessions, library: EXERCISE_BY_ID, sessionMinutes, templates: from })
+      expect(run(legs('dur', 5)).applied).toEqual([])
+      const reduced = run(legs('dur', 0)).templates
+      expect(reduced).not.toEqual(templates)
+      expect(run(legs('dur', 5), reduced).applied).toEqual([])
+      const back = run(legs('correct', 5), reduced)
+      expect(back.applied[0].label).toContain('de 2 à 3 séries')
+      expect(back.templates.flatMap((t) => t.exercises.map((e) => e.sets))).toEqual(templates.flatMap((t) => t.exercises.map((e) => e.sets)))
+      expect(run(legs('correct', 5), reduced, 30).applied).toEqual([])
     })
 
     it('respecte un « plus tard » récent', () => {

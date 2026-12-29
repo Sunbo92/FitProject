@@ -99,7 +99,7 @@ function NextSession({ plan, data, onOpen, onStart, onCalibrate }: {
   if (!current) {
     return (
       <Card title="Programme terminé">
-        <p>Bravo, tu es allé au bout. Ta suite sur mesure t’attend dans l’onglet Programme : j’ai relu tes séances pour la bâtir.</p>
+        <p>Bravo, te voilà au bout. Ta suite sur mesure t’attend dans l’onglet Programme : j’ai relu tes séances pour la bâtir.</p>
       </Card>
     )
   }

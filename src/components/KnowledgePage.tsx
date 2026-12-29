@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'react'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db } from '../db/db'
 import type { CurrentPlan } from '../db/program'
-import { formatPause, groupProgress, realRhythm, typicalSession } from '../engines/advisor'
+import { formatPause, groupProgress, realRhythm, typicalSession, type AdviceId } from '../engines/advisor'
 import { formatDate } from '../engines/dates'
 import type { AdaptiveNeeds } from '../engines/energy'
 import { MUSCLE_GROUPS } from '../engines/exercises'
@@ -28,6 +28,9 @@ function slope(needs?: AdaptiveNeeds): string | undefined {
   if (trend === 0) return 'stable'
   return `${trend < 0 ? '−' : '+'}${decimal(Math.abs(trend))} kg par semaine`
 }
+
+/** Conseils sans réglage à appliquer : leur bouton dit « Compris ». */
+const INFO: AdviceId[] = ['energie', 'cardio', 'pesee', 'pauses']
 
 /** Tout ce que le coach a déduit de l'historique, et les réponses données à ses conseils. */
 export function KnowledgePage({ plan, today, onBack }: { plan: CurrentPlan; today: string; onBack: () => void }) {
@@ -88,7 +91,7 @@ export function KnowledgePage({ plan, today, onBack }: { plan: CurrentPlan; toda
           <p>Il me faut 4 séances sur un même exercice avec charge pour comparer.</p>
         ) : (
           <>
-            <p>Force gagnée depuis tes débuts, du plus fort au plus faible.</p>
+            <p>Force gagnée sur tes 8 dernières séances de chaque exercice, du plus fort au plus faible.</p>
             <ul>
               {groups.map(({ group, progress }) => (
                 <li key={group}>
@@ -106,7 +109,7 @@ export function KnowledgePage({ plan, today, onBack }: { plan: CurrentPlan; toda
           <ul>
             {data.decisions.map((decision) => (
               <li key={decision.id}>
-                {formatDate(decision.date)} · {decision.auto ? 'Réglé en fin de bloc' : decision.choice === 'applied' ? 'Appliqué' : 'Remis à plus tard'}
+                {formatDate(decision.date)} · {decision.auto ? 'Réglé en fin de bloc' : decision.choice === 'applied' ? 'Appliqué' : INFO.includes(decision.adviceId) ? 'Lu' : 'Remis à plus tard'}
                 <br />
                 <small>{decision.label}</small>
               </li>

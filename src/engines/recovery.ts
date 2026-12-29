@@ -14,6 +14,8 @@ export interface PlannedLike {
   date: string
   status: 'planned' | 'done' | 'moved'
   calibration?: unknown
+  /** Séance type : dit de quand date la dernière séance au même contenu. */
+  templateKey?: string
 }
 
 export interface RecoveryHistory<P extends PlannedLike = PlannedLike> {
@@ -21,7 +23,7 @@ export interface RecoveryHistory<P extends PlannedLike = PlannedLike> {
   /** Toutes les séances prévues du programme en cours, faites ou non. */
   planned: P[]
   /** Séances enregistrées, en cours comprise. */
-  sessions?: { startedAt: number }[]
+  sessions?: { startedAt: number; date?: string; templateKey?: string; deload?: boolean }[]
   /** Réponses aux conseils du coach. */
   decisions?: Decision[]
 }
@@ -58,7 +60,7 @@ export function weekRecovery(week: number, { planned, today }: Pick<RecoveryHist
   const dates = [...done, start]
   const gap = Math.max(...dates.slice(1).map((date, i) => daysBetween(dates[i], date)))
   if (gap > ABSENCE_DAYS) {
-    return { light: false, skipped: `Pas de semaine allégée cette fois : tu sors de ${gap} jours sans séance, tu as déjà récupéré.` }
+    return { light: false, skipped: `Pas de semaine allégée cette fois : tu as eu ${gap} jours sans séance, tu as déjà récupéré.` }
   }
   const days = daysBetween(done[0], start)
   const expected = Math.round((block.length * days) / (WORK_WEEKS * 7))
@@ -79,6 +81,20 @@ export function lighterPending({ decisions = [], sessions = [], today }: Omit<Re
   return !sessions.some((s) => s.startedAt > at)
 }
 
+/**
+ * Plus long arrêt (plus de 14 jours) depuis la dernière séance au même contenu ; null sinon. Les charges de cette
+ * séance reprennent alors en douceur (`prescribe`) : ce n'est pas le jour de tenter un record.
+ */
+function comebackGap({ templateKey }: PlannedLike, { sessions = [], today }: RecoveryHistory): number | null {
+  if (templateKey === undefined) return null
+  const dates = sessions.filter((s) => s.date !== undefined && s.date < today).toSorted((a, b) => a.startedAt - b.startedAt)
+  const last = dates.findLastIndex((s) => s.templateKey === templateKey && !s.deload)
+  if (last < 0) return null
+  const since = [...dates.slice(last).map((s) => s.date!), today]
+  const gap = Math.max(...since.slice(1).map((date, i) => daysBetween(since[i], date)))
+  return gap > ABSENCE_DAYS ? gap : null
+}
+
 export type LightReason = 'week' | 'advice' | 'form'
 
 export interface SessionLoad {
@@ -86,7 +102,7 @@ export interface SessionLoad {
   /** Séance allégée : une série de moins, charges un cran en dessous, hors progression. */
   deload: boolean
   reason?: LightReason
-  /** Semaine allégée prévue mais sautée : la raison à afficher. */
+  /** Semaine allégée prévue mais sautée, ou boss remis : la raison à afficher. */
   skipped?: string
 }
 
@@ -106,6 +122,10 @@ export function sessionLoad(
   const pending = history.planned.filter((s) => s.status === 'planned')
   const boss = !express && isBossSession(session, pending)
   const { light, skipped } = weekRecovery(session.week, history)
+  const gap = boss ? comebackGap(session, history) : null
+  if (gap !== null) {
+    return { boss: false, deload: false, skipped: `Pas de boss aujourd’hui : après ${gap} jours sans séance, tes charges reprennent en douceur. Il t’attend au prochain bloc.` }
+  }
   if (boss) return { boss, deload: false, ...(skipped && { skipped }) }
   return light ? { boss, deload: true, reason: 'week' } : { boss, deload: false, ...(skipped && { skipped }) }
 }

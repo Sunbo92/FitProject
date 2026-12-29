@@ -1,7 +1,8 @@
 import {
-  avoidedExercises, formatProgress, groupName, groupProgress, HARD_SESSIONS, hardGroups, laggingGroup, mutedAdvice, timeBudget,
+  avoidedExercises, easedGroups, formatProgress, groupName, groupProgress, HARD_SESSIONS, hardGroups, laggingGroup, mutedAdvice, timeBudget,
   type AdviceId, type AdvisorContext,
 } from './advisor'
+import { daysBetween } from './dates'
 import type { Exercise } from './exercises'
 import { sessionReports } from './game'
 import { BLOCK_WEEKS, type SessionTemplate, type Tuning } from './program'
@@ -17,6 +18,8 @@ export interface BlockReport {
   /** 1 pour le premier boss vaincu ou manqué, 2 pour le suivant… */
   number: number
   to: string
+  /** Semaines que le bloc a vraiment prises. */
+  weeks: number
   sessions: number
   /** Séances du bloc précédent ; absent au premier. */
   previousSessions?: number
@@ -70,6 +73,7 @@ export function blockReport(sessions: Workout[], measures: Measures, bossAt: num
   return {
     number,
     to,
+    weeks: Math.max(1, Math.round((daysBetween(after ?? block[0].session.date, to) + (after ? 0 : 1)) / 7)),
     sessions: block.length,
     ...(previous && { previousSessions: previous.length, previousRecords: recordsOf(previous) }),
     records: recordsOf(block),
@@ -81,6 +85,9 @@ export function blockReport(sessions: Workout[], measures: Measures, bossAt: num
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Séries par exercice d'un programme neuf (2 seulement pour des séances de 30 minutes). */
+const USUAL_SETS = 3
 
 export interface BlockTuning {
   /** Conseil auquel ce réglage répond : il se tait ensuite un moment. */
@@ -115,6 +122,15 @@ export function blockTunings(
   for (const group of hard) {
     attempt('trop-dur', { type: 'sets', group, delta: -1 }, (changes) =>
       `${capital(groupName(group))} : exercices jugés durs ${HARD_SESSIONS} séances de suite. ${changes}, pour mieux récupérer.`)
+  }
+  // Une série retirée n'est pas perdue pour toujours : elle revient quand le groupe est bien digéré.
+  if (sessionMinutes > 30) {
+    for (const group of easedGroups(sessions, library)) {
+      const reduced = templates.some((t) => t.exercises.some((e) => e.sets < USUAL_SETS && library.get(e.exerciseId)?.group === group))
+      if (!reduced) continue
+      attempt('trop-dur', { type: 'sets', group, delta: 1 }, (changes) =>
+        `${capital(groupName(group))} : plus rien de dur sur tes ${HARD_SESSIONS} dernières séances. ${changes}.`)
+    }
   }
   const lagging = laggingGroup(sessions, library)
   if (lagging && !hard.includes(lagging.worst.group)) {
@@ -168,8 +184,9 @@ export function nextBlockSettings({ report, programOver, weeklyGoal, freeWeights
     lines.push(`Tes groupes progressent à un rythme proche (de ${formatProgress(groups.at(-1)!.progress)} à ${formatProgress(groups[0].progress)} de force) : je garde le même nombre de séries partout.`)
   }
 
-  const expected = weeklyGoal * BLOCK_WEEKS
-  const count = `${report.sessions} séance${report.sessions > 1 ? 's' : ''} pour ${expected} prévues`
+  // Le boss vient toujours après toutes les séances du bloc : le rythme se lit sur le temps qu'elles ont pris.
+  const expected = weeklyGoal * report.weeks
+  const count = `${report.sessions} séance${report.sessions > 1 ? 's' : ''} en ${report.weeks} semaine${report.weeks > 1 ? 's' : ''}, pour ${weeklyGoal} par semaine prévues`
   lines.push(
     report.sessions < expected * 0.75
       ? `${count} : la priorité du prochain bloc, c’est de venir. Les jours chargés, la version express de 20 minutes compte.`

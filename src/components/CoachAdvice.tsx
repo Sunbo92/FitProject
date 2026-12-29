@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db } from '../db/db'
 import { applyAdvice, canApply, postponeAdvice, rebuildsProgram, type ApplicableAction } from '../db/decisions'
+import { loadRecovery } from '../db/recovery'
 import { advise, type Advice } from '../engines/advisor'
 import type { AdaptiveNeeds } from '../engines/energy'
 import type { Profile } from '../engines/profile'
+import { sessionLoad } from '../engines/recovery'
 import { CoachParrot } from './Crew'
 import { Card } from './Screen'
 
@@ -48,7 +50,7 @@ function AdviceItem({ advice, today, profile, onApplied }: { advice: Advice; tod
         </>
       )}
       <button type="button" className="link" disabled={busy} onClick={() => void postponeAdvice(db, advice, today)}>
-        Plus tard
+        {action ? 'Plus tard' : 'Compris'}
       </button>
     </div>
   )
@@ -62,6 +64,8 @@ export function CoachAdvice({ profile, needs, today }: { profile: Profile; needs
     const [sessions, measures, decisions, program] = await Promise.all([
       db.sessions.toArray(), db.measures.toArray(), db.decisions.toArray(), db.programs.orderBy('id').last(),
     ])
+    const recovery = await loadRecovery(db, today)
+    const due = recovery.planned.find((s) => s.status === 'planned' && !s.calibration)
     return advise({
       today,
       goal: profile.goal,
@@ -75,6 +79,8 @@ export function CoachAdvice({ profile, needs, today }: { profile: Profile; needs
       templates: program?.templates,
       equipment: profile.equipment,
       constraints: profile.constraints,
+      programStart: program?.startDate,
+      next: due && sessionLoad(due, recovery),
     })
   }, [today, days, profile.goal, profile.sessionMinutes, needs?.note, profile.equipment.join(), profile.constraints.join()])
   if (!advices || (advices.length === 0 && !applied)) return null
