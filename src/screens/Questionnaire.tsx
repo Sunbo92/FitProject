@@ -121,7 +121,7 @@ export function Questionnaire({ profile, onSaved, onCancel }: Props) {
             <Choices label="Durée" options={SESSION_MINUTES.map((minutes) => [minutes, `${minutes} min`] as const)} selected={[sessionMinutes]} onToggle={setSessionMinutes} />
           </Question>
           <Field
-            label={profile ? 'Nouvelle date de début (vide : inchangée)' : 'Commencer à partir du'}
+            label={profile ? 'Reprendre à partir du (vide : inchangé)' : 'Commencer à partir du'}
             type="date"
             min={today}
             value={startDate}
@@ -153,7 +153,7 @@ export function Questionnaire({ profile, onSaved, onCancel }: Props) {
           <Question title="Qu’est-ce que tu ne manges pas ?">
             <Choices label="Aliments exclus" options={FOODS.map((food) => [food as string, food] as const)} selected={excluded} onToggle={(food) => setExcluded(toggle(excluded, food))} />
           </Question>
-          {replacesProgram && <p className="warning">Tes séances à venir seront remplacées par un nouveau programme. Celles déjà faites sont gardées.</p>}
+          {replacesProgram && <p className="warning">Tes séances à venir s’adaptent à ces réponses. Tu restes dans ta semaine en cours, et tes séances faites sont gardées.</p>}
           {failed && <p className="warning" role="alert">L’enregistrement a échoué. Réessaie.</p>}
         </>
       )}

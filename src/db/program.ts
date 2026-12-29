@@ -93,9 +93,9 @@ export async function saveProfile(db: AppDatabase, profile: Profile, today: stri
       if (measure) await db.measures.update(measure.id, { weightKg: profile.weightKg })
       else await db.measures.add({ date: today, weightKg: profile.weightKg })
     }
-    if (startDate || !previous || !sameTraining(previous, profile)) {
-      await createProgram(db, profile, today, startDate ?? today, previous?.sessionMinutes)
-    }
+    // Premier programme : il est créé. Ensuite, de nouvelles réponses adaptent le programme en cours, sans repartir de la semaine 1.
+    if (!previous || (await db.programs.count()) === 0) await createProgram(db, profile, today, startDate ?? today)
+    else if (startDate || !sameTraining(previous, profile)) await adapt(db, previous, { ...previous, ...profile }, today, startDate)
   })
 }
 
@@ -182,36 +182,59 @@ export async function createNextProgram(db: AppDatabase, today: string, keepDays
   })
 }
 
-/**
- * Change les jours ou la durée des séances sans repartir de la semaine 1 : le programme en cours reste,
- * ses séances restantes sont replacées sur les nouveaux jours, et ses séances types refaites si la durée raccourcit.
- * Un passage entre corps entier et haut/bas change toute l'organisation : là, un nouveau programme est créé.
- */
+/** Change les jours ou la durée des séances (conseil du coach) : le programme en cours s'adapte, voir `adapt`. */
 export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile, 'trainingDays' | 'sessionMinutes'>>, today: string): Promise<void> {
   await db.transaction('rw', TABLES(db), async () => {
     const before = await db.profile.get(PROFILE_ID)
-    const program = await db.programs.orderBy('id').last()
     if (!before) return
     const profile = { ...before, ...change }
-    const all = program ? (await db.plannedSessions.toArray()).filter((s) => s.programId === program.id) : []
-    const pending = all.filter((s) => s.status === 'planned').sort(byDate)
-    if (!program || pending.length === 0 || restartsProgram(before, profile)) {
-      await db.profile.put(profile)
-      // Programme terminé : la suite sur mesure lira ces réponses. Sinon, tout se réorganise.
-      if (program && pending.length > 0) await createProgram(db, profile, today, today, before.sessionMinutes)
-      return
-    }
     await db.profile.put(profile)
+    await adapt(db, before, profile, today)
+  })
+}
 
-    if (profile.sessionMinutes > before.sessionMinutes) {
+const sorted = (list: readonly string[] | readonly number[]) => [...list].sort().join()
+
+/**
+ * Adapte le programme en cours à de nouvelles réponses, sans jamais repartir de la semaine 1 : la semaine en cours continue.
+ * Les séances types sont refaites en partant de celles d'avant (objectif, matériel, zone sensible, durée raccourcie,
+ * passage entre corps entier et haut/bas) et les séances restantes sont replacées sur les jours choisis, à partir de `from`.
+ * Sans séance restante, rien ne bouge : la suite sur mesure lira ces réponses.
+ */
+async function adapt(db: AppDatabase, before: Profile, profile: Profile, today: string, startDate?: string): Promise<void> {
+  await db.transaction('rw', TABLES(db), async () => {
+    const stored = await db.programs.orderBy('id').last()
+    const all = stored ? (await db.plannedSessions.toArray()).filter((s) => s.programId === stored.id) : []
+    const pending = all.filter((s) => s.status === 'planned').sort(byDate)
+    if (!stored || pending.length === 0) return
+    let program = stored
+
+    const content =
+      before.goal !== profile.goal || sorted(before.equipment) !== sorted(profile.equipment) || sorted(before.constraints) !== sorted(profile.constraints)
+    const reorganised = isFullBody(before.trainingDays) !== isFullBody(profile.trainingDays)
+    if (content || reorganised || profile.sessionMinutes < before.sessionMinutes) {
+      const { templates, tuning } = rebuild(profile, program, program.startDate, program.guided, before.sessionMinutes)
+      program = { ...program, templates, minutes: profile.sessionMinutes, ...(tuning && { tuning }) }
+      await db.programs.put(program)
+    } else if (profile.sessionMinutes !== before.sessionMinutes) {
       // Durée allongée parce que les séances débordent : le contenu reste, sinon il déborderait encore.
       await db.programs.update(program.id, { minutes: profile.sessionMinutes })
-    } else if (profile.sessionMinutes !== before.sessionMinutes) {
-      const { templates, tuning } = rebuild(profile, program, program.startDate, program.guided, before.sessionMinutes)
-      await db.programs.update(program.id, { templates, minutes: profile.sessionMinutes, ...(tuning && { tuning }) })
     }
-    if (profile.trainingDays.join() === before.trainingDays.join()) return
+    if (reorganised || startDate || profile.trainingDays.join() !== before.trainingDays.join()) await relay(db, program, profile, today, startDate)
+    // Séances types refaites avant la fin du calibrage : il se refait sur leurs exercices et leur durée.
+    if (program !== stored && pending.some((s) => s.calibration)) {
+      await skipCalibration(db)
+      await db.programs.update(program.id, { calibrated: false })
+      await addCalibration(db, today)
+    }
+  })
+}
 
+/** Replace les séances restantes du programme sur les jours choisis, à partir de `startDate` ou de la prochaine séance. */
+async function relay(db: AppDatabase, program: Program, profile: Profile, today: string, startDate?: string): Promise<void> {
+  await db.transaction('rw', TABLES(db), async () => {
+    const all = (await db.plannedSessions.toArray()).filter((s) => s.programId === program.id)
+    const pending = all.filter((s) => s.status === 'planned').sort(byDate)
     // Séances restantes : la semaine en cours est complétée au nouveau rythme, les suivantes le prennent en entier.
     const perWeek = profile.trainingDays.length
     const normal = pending.filter((s) => !s.calibration)
@@ -224,9 +247,9 @@ export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile
     const keys = program.templates.map((t) => t.key)
     const first = Math.max(0, keys.indexOf(normal[0]?.templateKey ?? keys[all.filter((s) => !s.calibration).length % keys.length]))
     const calibrations = pending.filter((s) => s.calibration)
-    const busyToday = (await db.sessions.where('date').equals(today).count()) > 0
+    const busyToday = all.some((s) => s.status === 'done' && s.date === today) || (await db.sessions.where('date').equals(today).count()) > 0
     const earliest = busyToday ? addDays(today, 1) : today
-    let from = pending[0].date > earliest ? pending[0].date : earliest
+    let from = startDate && startDate > earliest ? startDate : !startDate && pending[0].date > earliest ? pending[0].date : earliest
     // La première séance quitte elle aussi un jour qui n'est plus choisi.
     while (!profile.trainingDays.includes(weekday(from))) from = addDays(from, 1)
     const dates = shiftDates(Array<string>(calibrations.length + weeks.length).fill(from), profile.trainingDays, from)
@@ -249,10 +272,6 @@ export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile
     if (done < goal.target) await db.quests.update(goal.id, { target: Math.max(1, done, Math.min(perWeek, now.length)) })
   })
 }
-
-/** Vrai si ces nouvelles réponses changent l'organisation des séances (corps entier ou haut/bas). */
-export const restartsProgram = (before: Pick<Profile, 'trainingDays'>, after: Pick<Profile, 'trainingDays'>) =>
-  isFullBody(before.trainingDays) !== isFullBody(after.trainingDays)
 
 const byDate = (a: PlannedSession, b: PlannedSession) => a.date.localeCompare(b.date) || a.id - b.id
 

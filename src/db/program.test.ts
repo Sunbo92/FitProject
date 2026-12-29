@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addDays } from '../engines/dates'
+import { EXERCISE_BY_ID } from '../data/exercises'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
 import { addCalibration, createNextProgram, createProgram, loadPlan, planNext, postponeSession, removeSpotterExercises, restoreDates, saveProfile, skipCalibration } from './program'
@@ -70,14 +71,66 @@ describe('programme enregistré', () => {
     expect((await loadPlan(db, MONDAY))!.upcoming[0].date).toBe('2001-01-04')
   })
 
-  it('remplace les séances à venir sans toucher aux séances passées ou faites', async () => {
+  it('de nouveaux jours replacent les séances restantes, sans nouveau programme ni retour en semaine 1', async () => {
     await saveWithoutCalibration(db, profile, MONDAY)
     await db.plannedSessions.where('date').equals('2001-01-04').modify({ status: 'done' })
-    await saveWithoutCalibration(db, { ...profile, trainingDays: [0, 3, 5] }, '2001-01-04')
-    const dates = (await db.plannedSessions.orderBy('date').toArray()).map((s) => s.date)
-    expect(dates.slice(0, 4)).toEqual([MONDAY, '2001-01-04', '2001-01-06', '2001-01-08'])
-    expect(dates).toHaveLength(2 + 24)
+    await saveProfile(db, { ...profile, trainingDays: [0, 3, 5] }, '2001-01-04')
+    expect(await db.programs.count()).toBe(1)
+    const all = await db.plannedSessions.orderBy('date').toArray()
+    const dates = all.map((s) => s.date)
+    expect(dates.slice(0, 4)).toEqual(['2001-01-04', '2001-01-06', '2001-01-08', '2001-01-11'])
+    // Semaine 1 : 1 faite, 2 restantes ; puis 3 par semaine jusqu'à la 8e.
+    expect(all.map((s) => s.week).slice(0, 4)).toEqual([1, 1, 1, 2])
+    expect(dates).toHaveLength(3 + 21)
     expect(new Set(dates).size).toBe(dates.length)
+  })
+
+  it('aucune réponse changée ne ramène à la semaine 1 : matériel, objectif, durée, zone sensible, 4 séances, date de reprise', async () => {
+    await saveWithoutCalibration(db, profile, MONDAY)
+    const before = (await loadPlan(db, MONDAY))!
+    // Semaine 3 entamée : 5 séances faites sur 2 par semaine.
+    for (const s of before.upcoming.slice(0, 5)) await db.plannedSessions.update(s.id, { status: 'done' })
+    const today = before.upcoming[5].date
+    const weeks = async () => (await loadPlan(db, today))!.upcoming.map((s) => s.week)
+    const answers = [
+      { equipment: ['machine', 'poulie', 'halteres', 'cardio'] as Profile['equipment'] },
+      { goal: 'perte' as const },
+      { sessionMinutes: 30 as const },
+      { sessionMinutes: 60 as const },
+      { constraints: ['genoux'] as Profile['constraints'] },
+    ]
+    let current = profile
+    for (const answer of answers) {
+      current = { ...current, ...answer }
+      await saveProfile(db, current, today)
+      const plan = (await loadPlan(db, today))!
+      expect(plan.program.id).toBe(before.program.id)
+      expect(plan.upcoming).toEqual(before.upcoming.slice(5))
+      expect(plan.upcoming[0].week).toBe(3)
+    }
+    const { program } = (await loadPlan(db, today))!
+    expect(program.templates.flatMap((t) => t.exercises).some((e) => EXERCISE_BY_ID.get(e.exerciseId)!.contraindications.includes('genoux'))).toBe(false)
+
+    // 4 séances : l'organisation passe en haut/bas, la semaine 3 continue.
+    current = { ...current, trainingDays: [0, 1, 3, 4] }
+    await saveProfile(db, current, today)
+    const split = (await loadPlan(db, today))!
+    expect(split.program.id).toBe(before.program.id)
+    expect(split.program.templates.map((t) => t.key)).toEqual(['haut-a', 'bas-a', 'haut-b', 'bas-b'])
+    expect(await weeks()).toEqual([3, 3, 3, ...[4, 5, 6, 7, 8].flatMap((w) => [w, w, w, w])])
+    expect(split.upcoming.slice(0, 4).map((s) => s.templateKey)).toEqual(['haut-a', 'bas-a', 'haut-b', 'bas-b'])
+    // Et retour à 2 séances.
+    current = { ...current, trainingDays: [0, 3] }
+    await saveProfile(db, current, today)
+    expect((await loadPlan(db, today))!.program.templates.map((t) => t.key)).toEqual(['corps-a', 'corps-b'])
+    expect(await weeks()).toEqual([3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8])
+
+    // Date de reprise : les séances restantes partent de là, toujours en semaine 3.
+    await saveProfile(db, current, today, '2001-03-05')
+    const resumed = (await loadPlan(db, today))!
+    expect(resumed.program.id).toBe(before.program.id)
+    expect(resumed.upcoming[0]).toMatchObject({ date: '2001-03-05', week: 3 })
+    expect(await db.programs.count()).toBe(1)
   })
 
   it('propose les poids libres après 16 séances', async () => {

@@ -6,7 +6,7 @@ import { REST_ADJUSTS, type Profile } from '../engines/profile'
 import type { Tuning } from '../engines/program'
 import { isTuned, joinChanges, tune } from '../engines/volume'
 import type { AppDatabase } from './db'
-import { adaptProgram, PROFILE_ID, restartsProgram } from './program'
+import { adaptProgram, PROFILE_ID } from './program'
 
 // Réponses aux conseils du coach : appliquer un réglage, ou le remettre à plus tard.
 
@@ -19,10 +19,6 @@ type VolumeAction = Extract<AdviceAction, { type: 'extra-set' | 'fewer-sets' | '
 const isVolume = (action: AdviceAction): action is VolumeAction => action.type === 'extra-set' || action.type === 'fewer-sets' || action.type === 'swap'
 const toTuning = (action: VolumeAction): Tuning =>
   action.type === 'swap' ? action : { type: 'sets', group: action.group, delta: action.type === 'extra-set' ? 1 : -1 }
-
-/** Seul un passage entre corps entier et haut/bas fait repartir le programme de la semaine 1 ; sinon il continue. */
-export const rebuildsProgram = (action: ApplicableAction, profile: Pick<Profile, 'trainingDays'>) =>
-  action.type === 'days' && restartsProgram(profile, { trainingDays: action.days })
 
 const listDays = (days: number[]) => days.map((day) => WEEKDAYS[day].toLowerCase()).join(', ')
 const restName = (adjust: number) => REST_ADJUSTS.find(([value]) => value === adjust)![1].toLowerCase()

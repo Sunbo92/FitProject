@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { db } from '../db/db'
-import { applyAdvice, canApply, postponeAdvice, rebuildsProgram, type ApplicableAction } from '../db/decisions'
+import { applyAdvice, canApply, postponeAdvice, type ApplicableAction } from '../db/decisions'
 import { loadRecovery } from '../db/recovery'
 import { advise, type Advice } from '../engines/advisor'
 import type { AdaptiveNeeds } from '../engines/energy'
@@ -13,9 +13,8 @@ import { Card } from './Screen'
 
 const SHOWN = 2
 
-/** Un conseil, avec son bouton quand l'app sait l'appliquer. Un changement de programme se confirme. */
-function AdviceItem({ advice, today, profile, onApplied }: { advice: Advice; today: string; profile: Profile; onApplied: (label: string) => void }) {
-  const [armed, setArmed] = useState(false)
+/** Un conseil, avec son bouton quand l'app sait l'appliquer. Le programme en cours s'adapte, sans repartir de la semaine 1. */
+function AdviceItem({ advice, today, onApplied }: { advice: Advice; today: string; onApplied: (label: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const { action } = advice
@@ -37,14 +36,13 @@ function AdviceItem({ advice, today, profile, onApplied }: { advice: Advice; tod
       <p>{advice.text}</p>
       {canApply(action) && (
         <>
-          {armed && <p className="warning">Ce rythme change l’organisation de tes séances : ton programme repartira de la semaine 1. Tes séances faites restent.</p>}
           <button
             type="button"
             className="secondary"
             disabled={busy}
-            onClick={() => (rebuildsProgram(action, profile) && !armed ? setArmed(true) : void apply(action))}
+            onClick={() => void apply(action)}
           >
-            {armed ? 'Confirmer' : advice.actionLabel}
+            {advice.actionLabel}
           </button>
           {failed && <p className="warning">Le réglage n’a pas pu être appliqué. Réessaie.</p>}
         </>
@@ -89,7 +87,7 @@ export function CoachAdvice({ profile, needs, today }: { profile: Profile; needs
       <CoachParrot />
       {applied && <p role="status">C’est fait ✓ {applied}.</p>}
       {advices.slice(0, SHOWN).map((advice) => (
-        <AdviceItem key={advice.id} advice={advice} today={today} profile={profile} onApplied={setApplied} />
+        <AdviceItem key={advice.id} advice={advice} today={today} onApplied={setApplied} />
       ))}
     </Card>
   )

@@ -34,7 +34,7 @@ test('répondre au questionnaire crée un programme adapté, conservé après re
   await expect(page.getByRole('button', { name: 'Commencer le calibrage' })).toBeVisible()
 })
 
-test('modifier les jours recalcule le programme', async ({ page }) => {
+test('modifier les jours adapte le programme sans repartir de la semaine 1', async ({ page }) => {
   await answer(page)
   await page.getByRole('button', { name: 'Profil' }).click()
   await page.getByRole('button', { name: 'Modifier mes réponses' }).click()
@@ -45,10 +45,11 @@ test('modifier les jours recalcule le programme', async ({ page }) => {
   await next(page)
   await next(page)
   await next(page)
-  await expect(page.getByText(/séances à venir seront remplacées/)).toBeVisible()
+  await expect(page.getByText(/séances à venir s’adaptent à ces réponses/)).toBeVisible()
   await page.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByText(/4 séances par semaine/)).toBeVisible()
   await expect(page.getByRole('button', { name: /^Haut du corps A/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Semaine 1 sur 8' })).toBeVisible()
 })
 
 test('une réponse manquante bloque l’étape et s’explique', async ({ page }) => {

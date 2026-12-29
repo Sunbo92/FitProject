@@ -5,7 +5,7 @@ import type { Profile } from '../engines/profile'
 import { exportBackup, importBackup, readBackup } from './backup'
 import { AppDatabase } from './db'
 import { weekday } from '../engines/dates'
-import { applyAdvice, canApply, postponeAdvice, rebuildsProgram, type ApplicableAction } from './decisions'
+import { applyAdvice, canApply, postponeAdvice, type ApplicableAction } from './decisions'
 import { syncQuests } from './game'
 import { loadPlan, PROFILE_ID, saveProfile, skipCalibration } from './program'
 import { finishSession, startSession } from './workout'
@@ -38,7 +38,6 @@ describe('appliquer un conseil', () => {
     // Semaine 3 entamée : 7 séances faites sur 3 par semaine.
     for (const s of before.upcoming.slice(0, 7)) await db.plannedSessions.update(s.id, { status: 'done' })
     const today = before.upcoming[7].date
-    expect(rebuildsProgram({ type: 'days', days: [0, 2] }, profile)).toBe(false)
     await applyAdvice(db, advice({ type: 'days', days: [0, 2] }), today)
     const plan = (await loadPlan(db, today))!
     expect(plan.profile.trainingDays).toEqual([0, 2])
@@ -52,8 +51,13 @@ describe('appliquer un conseil', () => {
     // Une séance de plus par semaine : le programme continue aussi.
     await applyAdvice(db, advice({ type: 'days', days: [0, 2, 4] }), today)
     expect((await loadPlan(db, today))!.upcoming.map((s) => s.week)).toEqual([3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8])
-    // Passer à 4 séances change l'organisation (haut/bas) : là seulement, un nouveau programme.
-    expect(rebuildsProgram({ type: 'days', days: [0, 1, 3, 4] }, profile)).toBe(true)
+    // Même en passant à 4 séances (haut/bas), le programme continue en semaine 3.
+    await applyAdvice(db, advice({ type: 'days', days: [0, 1, 3, 4] }), today)
+    const split = (await loadPlan(db, today))!
+    expect(split.program.id).toBe(before.program.id)
+    expect(split.upcoming[0].week).toBe(3)
+    expect(split.program.templates).toHaveLength(4)
+    await db.profile.update(PROFILE_ID, { trainingDays: [0, 2, 4] })
     await db.decisions.clear()
     await applyAdvice(db, advice({ type: 'days', days: [0, 2] }), today)
     expect(await db.decisions.toArray()).toMatchObject([
@@ -133,9 +137,9 @@ describe('appliquer un conseil', () => {
     expect((await db.decisions.toArray()).map((d) => d.adviceId)).toEqual(['retard', 'remplace'])
     await expect(applyAdvice(db, extra, TODAY)).rejects.toThrow()
 
-    // Un programme recalculé garde ces réglages.
-    await saveProfile(db, { ...profile, trainingDays: [0, 2] }, TODAY)
-    expect((await loadPlan(db, TODAY))!.program.id).not.toBe(before.program.id)
+    // Des séances types refaites (matériel changé) gardent ces réglages.
+    await saveProfile(db, { ...profile, equipment: ['machine', 'poulie', 'halteres', 'cardio'] }, TODAY)
+    expect((await loadPlan(db, TODAY))!.program.id).toBe(before.program.id)
     expect(await sets(db, 'pompes-inclinees')).toBe(4)
     expect(await sets(db, 'chest-press')).toBeUndefined()
     expect(canApply(undefined)).toBe(false)
