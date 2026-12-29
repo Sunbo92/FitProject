@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
-import { easier, estimateLoad, loadFromKnown, nextTrial, startingLoad, type Trial } from './loads'
+import { easier, estimateLoad, loadFromKnown, nextTrial, startingLoad, type Trial, approachSets } from './loads'
 
 const exercise = (id: string) => EXERCISE_BY_ID.get(id)!
 const press = exercise('chest-press')
@@ -82,4 +82,25 @@ it('allège par crans entiers, sauf si un cran est une trop grosse baisse', () =
   expect(easier(press, 49, 7)).toBe(42)
   expect(easier(press, 10, 5)).toBe(10)
   expect(easier(pull, 40, 5)).toBe(45)
+})
+
+describe('séries d’approche', () => {
+  const of = (id: string, weightKg: number, step: number, body?: number) =>
+    approachSets(EXERCISE_BY_ID.get(id)!, weightKg, step, body)
+
+  it('vise 50 % puis 75 % sur les crans de la machine', () => {
+    expect(of('chest-press', 40, 2.5)).toEqual([{ weightKg: 20, reps: 8 }, { weightKg: 30, reps: 4 }])
+    expect(of('presse-cuisses', 45, 10)).toEqual([{ weightKg: 20, reps: 8 }, { weightKg: 30, reps: 4 }])
+  })
+
+  it('écarte ce qui ne serait pas plus léger que la charge de travail', () => {
+    expect(of('squat-barre', 20, 2.5)).toEqual([])
+    expect(of('squat-barre', 30, 2.5)).toEqual([{ weightKg: 20, reps: 8 }, { weightKg: 22.5, reps: 4 }])
+    expect(of('chest-press', 5, 5)).toEqual([])
+    expect(of('chest-press', 10, 5)).toEqual([{ weightKg: 5, reps: 8 }])
+  })
+
+  it('aide davantage sur une machine d’assistance', () => {
+    expect(of('traction-assistee', 30, 5, 70)).toEqual([{ weightKg: 50, reps: 8 }, { weightKg: 40, reps: 4 }])
+  })
 })

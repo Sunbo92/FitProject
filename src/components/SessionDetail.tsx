@@ -57,7 +57,7 @@ export function SessionDetail({ template, onBack, onStart }: {
       {boss && <p className="target">Boss de fin de bloc : charges normales, et un record à battre pour gagner. Le geste reste propre.</p>}
       {deload && <p className="target">Semaine allégée : une série de moins et des charges plus légères, pour récupérer.</p>}
       <Card title="Échauffement">
-        <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>
+        <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis des séries d’approche plus légères sur le premier exercice avec charge.</p>
       </Card>
       {short.exercises.map((base, index) => {
         const item = deload ? { ...base, sets: deloadSets(base.sets) } : base
