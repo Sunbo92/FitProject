@@ -56,6 +56,8 @@ export interface Decision {
   choice: DecisionChoice
   /** Titre du conseil, ou changement fait, tel qu'affiché dans le journal. */
   label: string
+  /** Heure de la réponse : dit si une séance a été lancée depuis. */
+  at?: number
 }
 
 /** « Plus tard » : le conseil revient au bout de 2 semaines. */

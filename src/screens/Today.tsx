@@ -16,6 +16,7 @@ import { StepsCard } from '../components/StepsCard'
 import { TonightCard } from '../components/TonightCard'
 import { programProgress, Voyage } from '../components/Voyage'
 import { useNeeds } from '../components/useNeeds'
+import { useRecovery } from '../components/useRecovery'
 import { usePlan } from '../components/usePlan'
 import { useLoads, type LoadsData } from '../components/useLoads'
 import { EXERCISE_BY_ID } from '../data/exercises'
@@ -26,8 +27,9 @@ import { activeSession, discardSession } from '../db/workout'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { RANKS } from '../engines/game'
 import { isKnown } from '../engines/loads'
+import { lightReason, sessionLoad } from '../engines/recovery'
 import type { Dinner } from '../engines/menu'
-import { describeSession, fitSession, isBossSession, isDeloadWeek, type CalibrationPart, type SessionTemplate } from '../engines/program'
+import { describeSession, fitSession, type CalibrationPart, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 /** Séance de calibrage prévue au programme. */
@@ -92,6 +94,7 @@ function NextSession({ plan, data, onOpen, onStart, onCalibrate }: {
   const [missed] = plan.missed
   const postpone = usePostpone()
   const [minutes, setMinutes] = useState<number>()
+  const recovery = useRecovery()
   const current = missed ?? next
   if (!current) {
     return (
@@ -103,7 +106,8 @@ function NextSession({ plan, data, onOpen, onStart, onCalibrate }: {
   const { calibration } = current
   if (calibration) return <CalibrationCard key={current.id} session={{ ...current, calibration }} plan={plan} data={data} onCalibrate={onCalibrate} />
   const template = plan.program.templates.find((item) => item.key === current.templateKey)!
-  const boss = isBossSession(current, [...plan.missed, ...plan.upcoming])
+  const load = recovery ? sessionLoad(current, recovery) : { boss: false, deload: false }
+  const { boss } = load
   const isToday = current.date === toIsoDate(new Date())
   const full = plan.profile.sessionMinutes
   const short = minutes !== undefined && minutes < full ? fitSession(template, minutes, EXERCISE_BY_ID) : template
@@ -118,8 +122,9 @@ function NextSession({ plan, data, onOpen, onStart, onCalibrate }: {
       {boss ? (
         <p>Boss de fin de bloc : tente de battre un record.</p>
       ) : (
-        isDeloadWeek(current.week) && <p>Semaine allégée : tu récupères.</p>
+        load.reason && <p>{lightReason(load.reason)}</p>
       )}
+      {load.skipped && <p>{load.skipped}{boss ? ' Le boss, lui, reste.' : ''}</p>}
       {missed && <p>Rien de grave : fais-la maintenant, ou reporte-la et la suite se décale.</p>}
       <DurationChoice full={full} value={minutes ?? full} onChange={setMinutes} />
       <button type="button" className="primary spaced" onClick={() => onStart(short, false)}>

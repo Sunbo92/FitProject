@@ -345,6 +345,10 @@ a.secondary { display: flex; align-items: center; justify-content: center; text-
   background: linear-gradient(transparent, var(--bg) 14px);
 }
 .fullscreen > .dock { bottom: 0; margin-top: auto; padding-bottom: calc(env(safe-area-inset-bottom) + 18px); }
+.forms { display: grid; gap: 10px; }
+.forms .secondary { padding: 8px 12px; text-align: left; }
+.forms strong { display: block; font-family: var(--display); font-size: 1.2rem; font-weight: 400; }
+.forms small { display: block; font-weight: 400; }
 .dock h2 { display: block; font-size: 1.12rem; text-wrap: wrap; }
 .dock .secondary { margin-bottom: 0; }
 

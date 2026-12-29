@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { CurrentPlan } from '../db/program'
-import { isDeloadWeek } from '../engines/program'
+import { endsBlock } from '../engines/program'
 import { PirateBody } from './Crew'
 import { Icon } from './Icon'
 
@@ -150,10 +150,10 @@ export function Route({ weeks, current }: { weeks: number; current: number }) {
         <li
           key={week}
           className={week < current ? 'past' : week === current ? 'now' : undefined}
-          aria-label={`Semaine ${week}${isDeloadWeek(week) ? ', boss' : ''}`}
+          aria-label={`Semaine ${week}${endsBlock(week) ? ', boss' : ''}`}
           aria-current={week === current ? 'step' : undefined}
         >
-          {isDeloadWeek(week) ? <Icon name="crane" /> : week}
+          {endsBlock(week) ? <Icon name="crane" /> : week}
         </li>
       ))}
     </ol>

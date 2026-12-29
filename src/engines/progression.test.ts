@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EXERCISE_BY_ID } from '../data/exercises'
 import { addDays } from './dates'
 import type { Exercise } from './exercises'
-import { generateCalendar, generateProgram, isDeloadWeek } from './program'
+import { generateCalendar, generateProgram, endsBlock } from './program'
 import { nextTrial, stepOf, type Load, type Trial } from './loads'
 import { adaptSet, nextIncreases, prescribe, suggestSet, type Context, type Target } from './progression'
 import { isAssisted, logSet, startWorkout, usesWeight, type Feeling, type SetLog, type Workout } from './workout'
@@ -200,7 +200,7 @@ function simulate({ days, strength, skip = () => false, weeks = 12 }: {
   for (const { date, week, template } of calendar) {
     const day = (Date.parse(date) - Date.parse(DAY_ONE)) / 86_400_000
     if (day >= weeks * 7 || skip(day)) continue
-    let workout = startWorkout(template, date, day * 86_400_000, false, isDeloadWeek(week))
+    let workout = startWorkout(template, date, day * 86_400_000, false, endsBlock(week))
     workout.exercises.forEach((_, index) => {
       const item = exercise(workout.exercises[index].exerciseId)
       // Première fois : séries d'essai, comme à l'écran.
@@ -246,7 +246,7 @@ describe('12 semaines simulées', () => {
     for (const lines of loadedOnly(log)) {
       const item = exercise(lines[0].id)
       const sign = isAssisted(item.id) ? -1 : 1
-      const normal = lines.filter((l) => !isDeloadWeek(l.week))
+      const normal = lines.filter((l) => !endsBlock(l.week))
       const settled = normal.filter((l) => l.target.kind !== 'calibration')
       expect(sign * (settled.at(-1)!.target.weightKg! - settled[0].target.weightKg!), item.id).toBeGreaterThan(0)
       settled.slice(1).forEach((line, i) => {
@@ -256,7 +256,7 @@ describe('12 semaines simulées', () => {
       })
       // Jamais une charge impossible à tenir.
       for (const line of normal) expect(Math.max(...line.sets.map((s) => s.reps)), `${item.id} jour ${line.day}`).toBeGreaterThanOrEqual(5)
-      for (const line of lines.filter((l) => isDeloadWeek(l.week) && l.target.kind === 'deload')) {
+      for (const line of lines.filter((l) => endsBlock(l.week) && l.target.kind === 'deload')) {
         const before = normal.filter((l) => l.day < line.day).at(-1)!
         expect(sign * line.target.weightKg!).toBeLessThanOrEqual(sign * before.sets.at(-1)!.weightKg!)
         expect(line.sets).toHaveLength(2)
@@ -280,11 +280,11 @@ describe('12 semaines simulées', () => {
       const item = exercise(lines[0].id)
       const sign = isAssisted(item.id) ? -1 : 1
       const back = lines.findIndex((l) => l.day >= 56)
-      const before = lines.slice(0, back).filter((l) => !isDeloadWeek(l.week)).at(-1)!.sets.at(-1)!.weightKg!
+      const before = lines.slice(0, back).filter((l) => !endsBlock(l.week)).at(-1)!.sets.at(-1)!.weightKg!
       expect(lines[back].target.kind, item.id).toBe('comeback')
       expect(sign * lines[back].target.weightKg!).toBeLessThanOrEqual(sign * before)
       expect(lines.slice(back + 1).some((l) => l.target.kind === 'comeback')).toBe(false)
-      const end = lines.filter((l) => !isDeloadWeek(l.week)).at(-1)!
+      const end = lines.filter((l) => !endsBlock(l.week)).at(-1)!
       expect(sign * end.target.weightKg!, item.id).toBeGreaterThanOrEqual(sign * before)
     }
   })

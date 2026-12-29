@@ -1,7 +1,9 @@
-import { isBossSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
-import { startWorkout, type Workout } from '../engines/workout'
+import type { SessionTemplate } from '../engines/program'
+import { sessionLoad } from '../engines/recovery'
+import { startWorkout, type Form, type Workout } from '../engines/workout'
 import type { AppDatabase, Session } from './db'
 import { postponeSession, PROFILE_ID } from './program'
+import { loadRecovery } from './recovery'
 
 /** Séance commencée et pas encore terminée. */
 export async function activeSession(db: AppDatabase): Promise<Session | null> {
@@ -20,16 +22,17 @@ export async function startSession(
   today: string,
   now: number,
   express = false,
+  form?: Form,
 ): Promise<number> {
-  return db.transaction('rw', [db.sessions, db.plannedSessions, db.profile], async () => {
+  return db.transaction('rw', [db.sessions, db.plannedSessions, db.profile, db.programs, db.decisions], async () => {
     const active = await activeSession(db)
     if (active) return active.id
     // La plus ancienne séance du programme en cours avec ce contenu (manquée comprise) sera cochée à la fin.
-    const programId = (await db.plannedSessions.orderBy('id').last())?.programId
-    const pending = (await db.plannedSessions.orderBy('date').toArray()).filter((s) => s.status === 'planned' && s.programId === programId)
-    const planned = pending.find((s) => s.templateKey === template.key)
-    const boss = !express && planned !== undefined && isBossSession(planned, pending)
-    const workout = startWorkout(template, today, now, express, planned !== undefined && isDeloadWeek(planned.week) && !boss)
+    const history = await loadRecovery(db, today)
+    const planned = history.planned.find((s) => s.status === 'planned' && s.templateKey === template.key)
+    const { boss, deload } = sessionLoad(planned, history, { express, form })
+    const workout = startWorkout(template, today, now, express, deload)
+    if (form) workout.form = form
     const adjust = (await db.profile.get(PROFILE_ID))?.restAdjust
     if (adjust) workout.exercises = workout.exercises.map((entry) => ({ ...entry, restSeconds: entry.restSeconds + adjust }))
     return db.sessions.add({ ...workout, ...(boss && { boss }), ...(planned && { plannedSessionId: planned.id }) })

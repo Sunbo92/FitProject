@@ -7,13 +7,15 @@ import { formatDuration } from '../engines/clock'
 import { toIsoDate } from '../engines/dates'
 import { CONSTRAINTS } from '../engines/exercises'
 import { formatKg, prescribe } from '../engines/progression'
-import { describeSets, fitSession, isBossSession, isDeloadWeek, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
+import { describeSets, fitSession, slotReason, WARMUP_MINUTES, type ProgramExercise, type SessionTemplate } from '../engines/program'
+import { lightReason, sessionLoad } from '../engines/recovery'
 import { deloadSets, isAssisted } from '../engines/workout'
 import { DurationChoice } from './DurationChoice'
 import { ExerciseSheet } from './ExerciseSheet'
 import { MuscleMap } from './MuscleMap'
 import { Card, Screen } from './Screen'
 import { usePlan } from './usePlan'
+import { useRecovery } from './useRecovery'
 
 export function SessionDetail({ template, onBack, onStart }: {
   template: SessionTemplate
@@ -33,8 +35,9 @@ export function SessionDetail({ template, onBack, onStart }: {
   // La séance démarrée sera la prochaine prévue avec ce contenu.
   const pending = plan ? [...plan.missed, ...plan.upcoming] : []
   const planned = pending.find((session) => session.templateKey === template.key)
-  const boss = !!planned && isBossSession(planned, pending)
-  const deload = !!planned && isDeloadWeek(planned.week) && !boss
+  const recovery = useRecovery()
+  const load = recovery ? sessionLoad(planned, recovery) : { boss: false, deload: false }
+  const { boss, deload } = load
   const goalOf = (item: ProgramExercise): string | null => {
     if (!sessions || !loads) return null
     const target = prescribe(EXERCISE_BY_ID.get(item.exerciseId)!, item, { sessions, date: toIsoDate(new Date()), deload, loads })
@@ -55,7 +58,8 @@ export function SessionDetail({ template, onBack, onStart }: {
       <p>Environ {short.estimatedMinutes} minutes, échauffement compris. Touche un exercice pour voir sa fiche.</p>
       <DurationChoice full={full} value={minutes ?? full} onChange={setMinutes} />
       {boss && <p className="target">Boss de fin de bloc : charges normales, et un record à battre pour gagner. Le geste reste propre.</p>}
-      {deload && <p className="target">Semaine allégée : une série de moins et des charges plus légères, pour récupérer.</p>}
+      {load.reason && <p className="target">{lightReason(load.reason)}</p>}
+      {load.skipped && <p className="target">{load.skipped}</p>}
       <Card title="Échauffement">
         <p>{WARMUP_MINUTES} minutes de cardio tranquille ou de marche, puis une série très légère du premier exercice.</p>
       </Card>

@@ -7,11 +7,13 @@ import { Card, Screen } from '../components/Screen'
 import { SessionDetail } from '../components/SessionDetail'
 import { Route } from '../components/Voyage'
 import { usePlan } from '../components/usePlan'
+import { useRecovery } from '../components/useRecovery'
 import { db } from '../db/db'
 import { createProgram, type CurrentPlan } from '../db/program'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { GOALS } from '../engines/profile'
-import { describeSession, isDeloadWeek, type SessionTemplate } from '../engines/program'
+import { weekRecovery } from '../engines/recovery'
+import { describeSession, type SessionTemplate } from '../engines/program'
 import type { ScreenProps } from './types'
 
 function Plan({ plan, onOpen, onCalibrate }: {
@@ -24,6 +26,8 @@ function Plan({ plan, onOpen, onCalibrate }: {
   const week = pending[0]?.week
   const today = toIsoDate(new Date())
   const postpone = usePostpone()
+  const recovery = useRecovery()
+  const rest = week !== undefined && recovery ? weekRecovery(week, recovery) : { light: false }
   return (
     <>
       {week !== undefined && <Route weeks={program.weeks} current={week} />}
@@ -41,7 +45,8 @@ function Plan({ plan, onOpen, onCalibrate }: {
           </button>
         </Card>
       ) : (
-        <Card title={`Semaine ${week} sur ${program.weeks}${isDeloadWeek(week) ? ' · allégée' : ''}`}>
+        <Card title={`Semaine ${week} sur ${program.weeks}${rest.light ? ' · allégée' : ''}`}>
+          {rest.skipped && <p>{rest.skipped} Le boss reste.</p>}
           {pending.some((session) => session.calibration) && (
             <p>On commence par le calibrage : trouver tes poids et apprendre tes machines. Les séances normales suivent, avec ces charges.</p>
           )}

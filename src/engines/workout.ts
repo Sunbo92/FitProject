@@ -5,6 +5,13 @@ import type { ProgramExercise, SessionTemplate } from './program'
 // Règles de la séance en cours : fonctions pures, sans base ni interface.
 
 export type Feeling = 'facile' | 'correct' | 'dur'
+/** Forme annoncée au lancement de la séance. */
+export type Form = 'forme' | 'moyen' | 'plat'
+export const FORMS: readonly (readonly [Form, string])[] = [
+  ['forme', 'En forme'],
+  ['moyen', 'Moyen'],
+  ['plat', 'À plat'],
+]
 export const FEELINGS: readonly (readonly [Feeling, string])[] = [
   ['facile', 'Facile'],
   ['correct', 'Correct'],
@@ -38,8 +45,10 @@ export interface Workout {
   templateKey: string
   plannedSessionId?: number
   express: boolean
-  /** Séance d'une semaine allégée : ne compte pas dans la progression des charges. */
+  /** Séance allégée (semaine allégée, conseil accepté ou jour sans) : ne compte pas dans la progression des charges. */
   deload?: boolean
+  /** Forme annoncée au lancement ; « à plat » lance la séance allégée. */
+  form?: Form
   /** Séance test de fin de bloc : on tente de battre ses records. */
   boss?: boolean
   startedAt: number

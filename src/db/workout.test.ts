@@ -27,6 +27,16 @@ describe('séance enregistrée', () => {
   })
   afterEach(() => db.delete())
 
+  it('« à plat » lance la séance allégée, les autres réponses suivent le plan', async () => {
+    const [template] = (await loadPlan(db, MONDAY))!.program.templates
+    const flat = await startSession(db, template, MONDAY, 0, false, 'plat')
+    expect(await db.sessions.get(flat)).toMatchObject({ form: 'plat', deload: true })
+    await discardSession(db, flat)
+    const fine = (await db.sessions.get(await startSession(db, template, MONDAY, 0, false, 'moyen')))!
+    expect(fine.form).toBe('moyen')
+    expect(fine.deload).toBeUndefined()
+  })
+
   it('garde les séries, puis coche la séance prévue à la fin', async () => {
     const plan = (await loadPlan(db, MONDAY))!
     const id = await startSession(db, plan.program.templates[0], MONDAY, 0)

@@ -5,7 +5,7 @@ import { coachMessage, reportDue, weekReport, type MessageKind } from '../engine
 import { addDays, weekday } from '../engines/dates'
 import { computeGame } from '../engines/game'
 import type { Profile } from '../engines/profile'
-import { isBossSession, isDeloadWeek } from '../engines/program'
+import { isBossSession, endsBlock } from '../engines/program'
 import { prescribe, suggestSet } from '../engines/progression'
 import { logSet } from '../engines/workout'
 import { AppDatabase } from './db'
@@ -135,7 +135,7 @@ describe('historique simulé de 8 semaines', () => {
       const game = computeGame(state)
       messages.set(today, coachMessage({
         today, game, goal: 'perte', measures: state.measures, library: EXERCISE_BY_ID,
-        ...(next && { next: { date: next.date, name: 'A', deload: isDeloadWeek(next.week), boss: isBossSession(next, plan.upcoming) } }),
+        ...(next && { next: { date: next.date, name: 'A', deload: endsBlock(next.week), boss: isBossSession(next, plan.upcoming) } }),
       }).kind)
 
       const due = reportDue(game, state.quests.filter((q) => q.type === 'bilan').map((q) => q.period), today)

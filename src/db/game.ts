@@ -3,7 +3,7 @@ import { MEAL_DATA } from '../data/meals'
 import { addDays, daysBetween } from '../engines/dates'
 import type { GameData } from '../engines/game'
 import { shoppingList } from '../engines/menu'
-import { isDeloadWeek } from '../engines/program'
+import { weekRecovery } from '../engines/recovery'
 import { ABSENCE_DAYS } from '../engines/progression'
 import { secondaryQuests, type QuestInfo } from '../engines/quests'
 import { trainedExercises, weekStart } from '../engines/tracking'
@@ -91,7 +91,7 @@ export async function syncQuests(db: AppDatabase, today: string): Promise<void> 
       ...secondaryQuests({
         period,
         remaining: templates,
-        lighter: comeback || remaining.some((s) => isDeloadWeek(s.week)),
+        lighter: comeback || remaining.some((s) => weekRecovery(s.week, { planned: plan.all.filter((p) => p.programId === program.id), today }).light),
         trained: new Set(trainedExercises(sessions)),
         menu,
         stepsTracked,

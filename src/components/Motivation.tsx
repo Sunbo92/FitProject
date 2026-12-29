@@ -5,13 +5,15 @@ import type { CurrentPlan } from '../db/program'
 import { coachMessage, reportDue, weekReport } from '../engines/coach'
 import { addDays, formatDate } from '../engines/dates'
 import { ACHIEVEMENTS } from '../engines/game'
-import { describeSession, isBossSession, isDeloadWeek } from '../engines/program'
+import { describeSession } from '../engines/program'
+import { sessionLoad } from '../engines/recovery'
 import { QUEST_XP, questTitle } from '../engines/quests'
 import { formatNumber, weekStart } from '../engines/tracking'
 import { CoachParrot } from './Crew'
 import { AchievementCard, LevelUp, QuestCard } from './game'
 import { Card } from './Screen'
 import type { GameState } from './useGame'
+import { useRecovery } from './useRecovery'
 
 export const exerciseName = (id: string) => EXERCISE_BY_ID.get(id)?.name ?? id
 
@@ -44,6 +46,8 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
   // La même séance que celle proposée sur Aujourd'hui.
   const pending = [...plan.missed, ...plan.upcoming]
   const [next] = pending
+  const recovery = useRecovery()
+  const load = next && recovery ? sessionLoad(next, recovery) : { boss: false, deload: false }
   const message = coachMessage({
     today: data.today,
     game,
@@ -55,8 +59,8 @@ export function CoachCard({ state: { data, game }, plan }: { state: GameState; p
       next: {
         date: next.date,
         name: describeSession(plan.program, next).name,
-        deload: !next.calibration && isDeloadWeek(next.week),
-        boss: !next.calibration && isBossSession(next, pending),
+        deload: load.deload,
+        boss: load.boss,
         calibration: !!next.calibration,
       },
     }),

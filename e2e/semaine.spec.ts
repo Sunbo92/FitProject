@@ -11,6 +11,7 @@ async function comeBack(page: Page, time: string) {
 /** Suit toutes les consignes de la séance ouverte, jusqu'au résumé. */
 async function train(page: Page) {
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   const ready = button(page, 'Je suis en place')
   const validate = button(page, /^Valider la série/)

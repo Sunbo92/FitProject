@@ -45,13 +45,13 @@ async function doExercise(page: Page) {
 }
 
 /** Séance terminée enregistrée directement dans la base : [charge, répétitions] identiques sur 3 séries. */
-async function addPastSession(page: Page, daysAgo: number, exerciseId: string, weightKg: number, reps: number) {
+async function addPastSession(page: Page, daysAgo: number, exerciseId: string, weightKg: number, reps: number, hard = false) {
   await page.evaluate(
-    async ({ daysAgo, exerciseId, weightKg, reps }) => {
+    async ({ daysAgo, exerciseId, weightKg, reps, hard }) => {
       const date = new Date(Date.now() - daysAgo * 86_400_000)
       const at = date.getTime()
       const session = {
-        date: date.toISOString().slice(0, 10), name: '', templateKey: '', express: false, startedAt: at, endedAt: at + 1,
+        date: date.toISOString().slice(0, 10), name: '', templateKey: '', express: false, startedAt: at, endedAt: at + 1, ...(hard && { feeling: 'dur' }),
         exercises: [{ exerciseId, slot: 'cuisses', sets: 3, range: [10, 15], restSeconds: 90, feeling: 'correct', done: Array(3).fill({ weightKg, reps, at }) }],
       }
       await new Promise<void>((resolve, reject) => {
@@ -68,7 +68,7 @@ async function addPastSession(page: Page, daysAgo: number, exerciseId: string, w
         }
       })
     },
-    { daysAgo, exerciseId, weightKg, reps },
+    { daysAgo, exerciseId, weightKg, reps, hard },
   )
 }
 
@@ -79,6 +79,7 @@ test('la charge monte après une séance réussie', async ({ page }) => {
   await button(page, 'Voir la séance').click()
   await expect(page.getByText('Objectif : 45 kg')).toBeVisible()
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   await expect(page.getByText(/on monte à 45 kg/)).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Charge (kg)' })).toHaveValue('45')
@@ -92,11 +93,40 @@ test('la charge monte après une séance réussie', async ({ page }) => {
   await expect(page.getByText('Presse à cuisses : 50 kg')).toBeVisible()
 })
 
+test('à plat au lancement : la séance part allégée', async ({ page }) => {
+  await createProgram(page)
+  await addPastSession(page, 5, 'presse-cuisses', 40, 15)
+  await page.reload()
+  await button(page, 'Commencer la séance').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ta forme du jour' })).toBeVisible()
+  await button(page, 'Retour').click()
+  await button(page, 'Commencer la séance').click()
+  await button(page, /^À plat/).click()
+  await button(page, 'Échauffement fait').click()
+  await expect(page.getByText(/Séance allégée : 3\d/)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Séries' }).getByRole('listitem')).toHaveCount(2)
+})
+
+test('deux séances dures : le coach propose d’alléger la suivante, et elle l’est', async ({ page }) => {
+  await createProgram(page)
+  await addPastSession(page, 5, 'presse-cuisses', 40, 12, true)
+  await addPastSession(page, 2, 'presse-cuisses', 40, 12, true)
+  await page.reload()
+  await button(page, 'Alléger la prochaine séance').click()
+  await expect(page.getByText(/C’est fait/)).toContainText('Prochaine séance allégée')
+  await expect(page.getByText(/Séance allégée, comme convenu/)).toBeVisible()
+  await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
+  await button(page, 'Échauffement fait').click()
+  await expect(page.getByText(/Séance allégée : 3\d/)).toBeVisible()
+})
+
 test('après 3 semaines sans séance, la charge est allégée', async ({ page }) => {
   await createProgram(page)
   await addPastSession(page, 21, 'presse-cuisses', 40, 15)
   await page.reload()
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   await expect(page.getByText(/On reprend en douceur à 35 kg/)).toBeVisible()
 })
@@ -105,6 +135,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   await page.clock.install()
   await createProgram(page)
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
 
   // Première fois : crans et réglages de la machine, puis séries d'essai.
@@ -170,6 +201,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
   await button(page, 'Programme').click()
   await button(page, /^Corps entier A/).last().click()
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   // Le premier exercice avait été remplacé : on prend le deuxième, qui a un historique.
   await button(page, 'Déroulé').click()
@@ -185,6 +217,7 @@ test('une séance complète : séries, repos après mise en veille, remplacement
 test('la version express : 3 exercices de 2 séries, et on peut quitter puis reprendre', async ({ page }) => {
   await createProgram(page)
   await button(page, 'Express 20 min').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   await button(page, 'Déroulé').click()
   await expect(page.getByText('0 / 2 séries')).toHaveCount(3)
@@ -203,6 +236,7 @@ test('la version express : 3 exercices de 2 séries, et on peut quitter puis rep
 test('après des séries : revenir en arrière, puis abandonner depuis Aujourd’hui sans rien garder', async ({ page }) => {
   await createProgram(page)
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   const title = page.getByRole('heading', { level: 1 })
   await button(page, 'Échauffement fait').click()
   await button(page, 'Revenir en arrière').click()
@@ -235,6 +269,7 @@ test('après des séries : revenir en arrière, puis abandonner depuis Aujourd�
   await expect(page.getByText('Séance du jour faite ✓')).toHaveCount(0)
   await expect(page.getByText(/0 \/ \d+ XP/).first()).toBeVisible()
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   await expect(page.getByText(/La dernière fois/)).toHaveCount(0)
 })
@@ -245,6 +280,7 @@ test('30 minutes aujourd’hui, puis « Retour » après rechargement retire la 
   await page.reload()
   await button(page, '30 min').click()
   await button(page, 'Commencer la séance').click()
+  await button(page, /^En forme/).click()
   await button(page, 'Échauffement fait').click()
   await button(page, 'Déroulé').click()
   expect(await page.locator('button.row').count()).toBeLessThan(6)

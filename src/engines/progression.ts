@@ -156,7 +156,7 @@ export function prescribe(
   const absent = wasAbsent(last.date, context)
 
   if (!loaded) {
-    if (context.deload) return { kind: 'deload', reps: each(() => min), message: `Semaine allégée : ${min} ${unit} suffisent, garde de la marge.` }
+    if (context.deload) return { kind: 'deload', reps: each(() => min), message: `Séance allégée : ${min} ${unit} suffisent, garde de la marge.` }
     if (absent) {
       return {
         kind: 'comeback',
@@ -187,7 +187,7 @@ export function prescribe(
       kind: 'deload',
       weightKg: lighter,
       reps: each(() => min),
-      message: `Semaine allégée : ${amount(lighter)}, moins de séries. Tu récupères pour repartir plus fort.`,
+      message: `Séance allégée : ${amount(lighter)}, moins de séries. Tu récupères pour repartir plus fort.`,
     }
   }
   if (absent) {
