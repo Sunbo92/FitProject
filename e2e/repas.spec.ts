@@ -137,7 +137,7 @@ test('le menu retient les recettes changées et cuisinées, et suit les jours de
   await expect(page.getByRole('heading', { name: 'Ce soir : fait ✓' })).toBeVisible()
   const cooked = await page.locator('.mission-name, .rested p').first().innerText()
   await page.getByRole('button', { name: 'Ma semaine' }).click()
-  await expect(page.getByText(/Les soirs de séance visent \d+ kcal et les autres \d+/)).toBeVisible()
+  await expect(page.getByText(/Les soirs de séance visent environ \d+ kcal et les autres \d+/)).toBeVisible()
   await expect(page.getByText(/· jour de séance$/).first()).toBeVisible()
 
   // La même recette, choisie puis changée deux soirs de suite.

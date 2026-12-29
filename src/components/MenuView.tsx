@@ -78,6 +78,7 @@ export function MenuView({ menu, target, servings, excluded, sessions, header, f
     void regenerateMenu(db, menu.id, today, { target, excluded, sessions, seed: Date.now() })
   }
 
+  const about = (date: string) => Math.round(dinnerTargetOn(date, target, sessions).calories / 10) * 10
   const training = menu.dinners.find(({ date }) => sessions.includes(date))
   const resting = menu.dinners.find(({ date }) => !sessions.includes(date))
   const aside = (taste?.aside ?? []).flatMap((id) => RECIPE_BY_ID.get(id) ?? [])
@@ -107,7 +108,7 @@ export function MenuView({ menu, target, servings, excluded, sessions, header, f
       <p className="hint">
         En moyenne, un dîner vise environ {target.calories} kcal et {target.protein} g de protéines, soit {Math.round(DINNER_SHARE * 100)} % de
         tes besoins du jour.
-        {training && resting && ` Les soirs de séance visent ${dinnerTargetOn(training.date, target, sessions).calories} kcal et les autres ${dinnerTargetOn(resting.date, target, sessions).calories} : le total de la semaine ne change pas.`}
+        {training && resting && ` Les soirs de séance visent environ ${about(training.date)} kcal et les autres ${about(resting.date)} : le total de la semaine ne change pas.`}
         {' '}Tes autres repas ne sont pas comptés ici.
       </p>
       {outdated && !confirming && (
