@@ -60,3 +60,52 @@ test('une réponse manquante bloque l’étape et s’explique', async ({ page }
   await page.getByRole('button', { name: 'Plus tard' }).click()
   await expect(page.getByRole('heading', { level: 1, name: "Aujourd'hui" })).toBeVisible()
 })
+
+test('à la fin du programme, la suite garde ce qui progresse et change ce qui stagne', async ({ page }) => {
+  await answer(page)
+  // Toutes les séances prévues sont faites ; 8 séances notées : la presse stagne, le rowing monte.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('fitcoach')
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['sessions', 'plannedSessions'], 'readwrite')
+          const planned = tx.objectStore('plannedSessions')
+          planned.openCursor().onsuccess = (event) => {
+            const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result
+            if (!cursor) return
+            if (cursor.value.calibration) cursor.delete()
+            else cursor.update({ ...cursor.value, status: 'done', date: '2001-01-01' })
+            cursor.continue()
+          }
+          const day = 86_400_000
+          for (let week = 8; week >= 1; week--) {
+            const startedAt = Date.now() - week * 7 * day
+            const entry = (exerciseId: string, slot: string, weightKg: number) => ({
+              exerciseId, slot, sets: 3, range: [10, 15], restSeconds: 120,
+              done: [0, 1, 2].map((n) => ({ weightKg, reps: 12, at: startedAt + n * 160_000 })),
+            })
+            tx.objectStore('sessions').add({
+              date: new Date(startedAt).toLocaleDateString('sv-SE'), name: 'Corps entier A', templateKey: 'corps-a', express: false,
+              startedAt, endedAt: startedAt + 50 * 60_000,
+              exercises: [entry('presse-cuisses', 'cuisses', 80), entry('rowing-machine', 'dos-horizontal', 60 - week * 2.5)],
+            })
+          }
+          tx.oncomplete = () => resolve()
+        }
+      }),
+  )
+  await page.reload()
+  await expect(page.getByText(/Ta suite sur mesure t’attend dans l’onglet Programme/)).toBeVisible()
+  await page.getByRole('button', { name: 'Programme' }).click()
+  await expect(page.getByRole('heading', { name: 'Ta suite sur mesure' })).toBeVisible()
+  await expect(page.getByText(/« Presse à cuisses » : 0 % de force sur tes 8 dernières séances, ça ne bouge plus\. « .+ » prend sa place/)).toBeVisible()
+  await expect(page.getByText(/« Rowing machine poitrine appuyée » : \+\d+ % de force sur tes 8 dernières séances\. Je le garde\./)).toBeVisible()
+  await expect(page.getByText(/Moins de 4 séances, pas assez pour juger : je garde « Développé/)).toBeVisible()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true })
+  await page.getByRole('button', { name: 'Lancer ce programme' }).click()
+  await expect(page.getByRole('heading', { name: 'Semaine 1 sur 8' })).toBeVisible()
+  await page.getByRole('button', { name: /^Corps entier A/ }).click()
+  await expect(page.getByText('Presse à cuisses')).toHaveCount(0)
+  await expect(page.getByText(/Rowing machine poitrine appuyée/)).toBeVisible()
+})

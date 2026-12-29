@@ -13,6 +13,8 @@ import { isAssisted, performances, usesWeight, type Workout } from './workout'
 
 export type AdviceId =
   | 'rythme-moins' | 'rythme-jour' | 'rythme-plus' | 'duree' | 'pauses' | 'cardio' | 'fatigue' | 'retard' | 'trop-dur' | 'remplace' | 'pesee' | 'energie'
+  /** Programme suivant lancé : pas un conseil, une ligne du journal (`engines/nextProgram`). */
+  | 'programme'
 
 /** Réglage que l'app peut appliquer d'un geste, avec l'accord de l'utilisateur. */
 export type AdviceAction =
@@ -144,7 +146,7 @@ function recentWeeks(sessions: Workout[], today: string): number[] | null {
 /** Jour de repos entre deux séances, quand c'est possible. */
 const spaced = (days: number[]) => !days.some((day) => days.includes((day + 1) % 7))
 
-function rhythm({ sessions, today, trainingDays, goal }: AdvisorContext): Advice | null {
+export function rhythm({ sessions, today, trainingDays, goal }: Pick<AdvisorContext, 'sessions' | 'today' | 'trainingDays' | 'goal'>): Advice | null {
   const done = finished(sessions)
   const target = trainingDays.length
   const recent = done.slice(-DAY_SESSIONS)

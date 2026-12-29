@@ -12,7 +12,7 @@ import { Card } from './Screen'
 const SHOWN = 2
 
 /** Un conseil, avec son bouton quand l'app sait l'appliquer. Un changement de programme se confirme. */
-function AdviceItem({ advice, today, onApplied }: { advice: Advice; today: string; onApplied: (label: string) => void }) {
+function AdviceItem({ advice, today, profile, onApplied }: { advice: Advice; today: string; profile: Profile; onApplied: (label: string) => void }) {
   const [armed, setArmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -35,12 +35,12 @@ function AdviceItem({ advice, today, onApplied }: { advice: Advice; today: strin
       <p>{advice.text}</p>
       {canApply(action) && (
         <>
-          {armed && <p className="warning">Ton programme repartira de la semaine 1 avec ce réglage. Tes séances faites restent.</p>}
+          {armed && <p className="warning">Ce rythme change l’organisation de tes séances : ton programme repartira de la semaine 1. Tes séances faites restent.</p>}
           <button
             type="button"
             className="secondary"
             disabled={busy}
-            onClick={() => (rebuildsProgram(action) && !armed ? setArmed(true) : void apply(action))}
+            onClick={() => (rebuildsProgram(action, profile) && !armed ? setArmed(true) : void apply(action))}
           >
             {armed ? 'Confirmer' : advice.actionLabel}
           </button>
@@ -83,7 +83,7 @@ export function CoachAdvice({ profile, needs, today }: { profile: Profile; needs
       <CoachParrot />
       {applied && <p role="status">C’est fait ✓ {applied}.</p>}
       {advices.slice(0, SHOWN).map((advice) => (
-        <AdviceItem key={advice.id} advice={advice} today={today} onApplied={setApplied} />
+        <AdviceItem key={advice.id} advice={advice} today={today} profile={profile} onApplied={setApplied} />
       ))}
     </Card>
   )

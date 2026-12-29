@@ -147,10 +147,10 @@ export function nextBlockSettings({ report, programOver, weeklyGoal, freeWeights
 }): string[] {
   const lines = programOver
     ? [
-        'Ton programme est terminé. Crée la suite dans l’onglet Programme.',
+        'Ton programme est terminé. Ta suite sur mesure t’attend dans l’onglet Programme : je garde les exercices qui progressent, je change ceux qui stagnent.',
         freeWeights
-          ? 'Tu as assez de séances derrière toi : le nouveau programme ajoute des exercices aux poids libres.'
-          : 'Le nouveau programme reste sur des mouvements guidés, le temps d’engranger encore quelques séances.',
+          ? 'Tu as assez de séances derrière toi : là où un exercice change, les poids libres entrent en jeu.'
+          : 'Les nouveaux exercices restent guidés, le temps d’engranger encore quelques séances.',
       ]
     : [`Même programme pour ${BLOCK_WEEKS} semaines de plus : tu repars de tes charges actuelles.`]
 

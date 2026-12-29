@@ -6,8 +6,7 @@ import { REST_ADJUSTS, type Profile } from '../engines/profile'
 import type { Tuning } from '../engines/program'
 import { isTuned, joinChanges, tune } from '../engines/volume'
 import type { AppDatabase } from './db'
-import { PROFILE_ID, saveProfile } from './program'
-import { latestWeight } from './tracking'
+import { adaptProgram, PROFILE_ID, restartsProgram } from './program'
 
 // Réponses aux conseils du coach : appliquer un réglage, ou le remettre à plus tard.
 
@@ -21,8 +20,9 @@ const isVolume = (action: AdviceAction): action is VolumeAction => action.type =
 const toTuning = (action: VolumeAction): Tuning =>
   action.type === 'swap' ? action : { type: 'sets', group: action.group, delta: action.type === 'extra-set' ? 1 : -1 }
 
-/** Changer les jours ou la durée recalcule le programme, comme dans le questionnaire. */
-export const rebuildsProgram = (action: ApplicableAction) => action.type === 'days' || action.type === 'minutes'
+/** Seul un passage entre corps entier et haut/bas fait repartir le programme de la semaine 1 ; sinon il continue. */
+export const rebuildsProgram = (action: ApplicableAction, profile: Pick<Profile, 'trainingDays'>) =>
+  action.type === 'days' && restartsProgram(profile, { trainingDays: action.days })
 
 const listDays = (days: number[]) => days.map((day) => WEEKDAYS[day].toLowerCase()).join(', ')
 const restName = (adjust: number) => REST_ADJUSTS.find(([value]) => value === adjust)![1].toLowerCase()
@@ -90,9 +90,7 @@ export async function applyAdvice(db: AppDatabase, advice: Advice & { action: Ap
     } else if (action.type === 'rest') {
       await db.profile.update(PROFILE_ID, { restAdjust: action.adjust })
     } else {
-      const change = action.type === 'days' ? { trainingDays: action.days } : { sessionMinutes: action.minutes }
-      const weightKg = (await latestWeight(db)) ?? profile.weightKg
-      await saveProfile(db, { ...profile, weightKg, ...change }, today)
+      await adaptProgram(db, action.type === 'days' ? { trainingDays: action.days } : { sessionMinutes: action.minutes }, today)
     }
     await record(db, advice, 'applied', label, today, now)
     return label

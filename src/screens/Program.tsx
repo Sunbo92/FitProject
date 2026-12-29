@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CalendarExport } from '../components/CalendarExport'
 import { ExerciseLibrary } from '../components/ExerciseLibrary'
+import { NextProgram } from '../components/NextProgram'
 import { MonthCalendar } from '../components/MonthCalendar'
 import { PostponeNotice, usePostpone } from '../components/postpone'
 import { Card, Screen } from '../components/Screen'
@@ -8,8 +9,7 @@ import { SessionDetail } from '../components/SessionDetail'
 import { Route } from '../components/Voyage'
 import { usePlan } from '../components/usePlan'
 import { useRecovery } from '../components/useRecovery'
-import { db } from '../db/db'
-import { createProgram, type CurrentPlan } from '../db/program'
+import type { CurrentPlan } from '../db/program'
 import { formatDate, toIsoDate } from '../engines/dates'
 import { GOALS } from '../engines/profile'
 import { weekRecovery } from '../engines/recovery'
@@ -38,12 +38,7 @@ function Plan({ plan, onOpen, onCalibrate }: {
           : 'Tu connais les gestes : les poids libres arrivent.'}
       </p>
       {week === undefined ? (
-        <Card title="Programme terminé">
-          <p>Tes {program.weeks} semaines sont passées. On enchaîne avec la suite.</p>
-          <button type="button" className="primary" onClick={() => void createProgram(db, profile, today, today)}>
-            Créer la suite
-          </button>
-        </Card>
+        <NextProgram weeks={program.weeks} today={today} />
       ) : (
         <Card title={`Semaine ${week} sur ${program.weeks}${rest.light ? ' · allégée' : ''}`}>
           {rest.skipped && <p>{rest.skipped} Le boss reste.</p>}

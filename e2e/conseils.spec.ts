@@ -51,8 +51,7 @@ async function setup(page: Page, loaded = false) {
 test('appliquer un conseil change les jours et le note au journal', async ({ page }) => {
   await setup(page)
   await button(page, 'Passer à 2 séances').click()
-  await expect(page.getByText(/repartira de la semaine 1/)).toBeVisible()
-  await button(page, 'Confirmer').click()
+  // Le programme continue : pas de confirmation, rien ne repart de la semaine 1.
   await expect(page.getByText(/C’est fait/)).toContainText('lundi, mercredi, vendredi → lundi, mercredi')
 
   await button(page, 'Profil').click()

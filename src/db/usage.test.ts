@@ -13,7 +13,7 @@ import { AppDatabase } from './db'
 import { loadGame, markReportRead, syncQuests } from './game'
 import { finishCalibration } from './loads'
 import { createMenu } from './menu'
-import { createProgram, loadPlan, postponeSession, saveProfile } from './program'
+import { createNextProgram, loadPlan, postponeSession, saveProfile } from './program'
 import { saveMeasure } from './tracking'
 import { finishedSessions, finishSession, startSession, updateSession } from './workout'
 
@@ -54,7 +54,11 @@ async function simulate(db: AppDatabase, seed: number) {
     const plan = (await loadPlan(db, today))!
     const pending = [...plan.missed, ...plan.upcoming]
     if (pending.length === 0) {
-      await createProgram(db, profile, today, today)
+      await createNextProgram(db, today)
+      const next = (await loadPlan(db, today))!
+      expect(next.upcoming.length).toBeGreaterThanOrEqual(next.profile.trainingDays.length * 8 - 1)
+      expect(next.upcoming.some((s) => s.calibration)).toBe(false)
+      expect(next.program.templates.flatMap((t) => t.exercises).some((e) => EXERCISE_BY_ID.get(e.exerciseId)!.spotter)).toBe(false)
       continue
     }
     const due = plan.missed[0] ?? plan.upcoming[0]
@@ -82,7 +86,7 @@ async function simulate(db: AppDatabase, seed: number) {
         }
       }
       const running = (await db.sessions.get(id))!
-      const announced = sessionAfter(pending, running, profile.trainingDays)
+      const announced = sessionAfter(pending, running, plan.profile.trainingDays)
       await finishSession(db, id, now + 3_600_000, { feeling: 'correct' })
       const after = (await loadPlan(db, today))!
       // La séance annoncée en fin de séance est bien celle qu'Aujourd'hui propose ensuite.

@@ -2,7 +2,8 @@ import { EXERCISE_BY_ID } from '../data/exercises'
 import { addDays } from '../engines/dates'
 import { sameTraining, type Profile } from '../engines/profile'
 import { isKnown, loadedExercises, needsCalibration } from '../engines/loads'
-import { CALIBRATION_KEY, calibrationParts, generateCalendar, generateProgram, isGuidedPhase, needsSpotter } from '../engines/program'
+import { planNextProgram, type NextProgramPlan } from '../engines/nextProgram'
+import { CALIBRATION_KEY, calibrationParts, generateCalendar, generateProgram, isFullBody, isGuidedPhase, needsSpotter, type Program as GeneratedProgram } from '../engines/program'
 import { shiftDates } from '../engines/schedule'
 import { retune } from '../engines/volume'
 import type { AppDatabase, PlannedSession, Program } from './db'
@@ -76,7 +77,7 @@ export async function restoreDates(db: AppDatabase, previous: PreviousDates): Pr
  * ou si une nouvelle date de début est choisie.
  */
 export async function saveProfile(db: AppDatabase, profile: Profile, today: string, startDate?: string): Promise<void> {
-  await db.transaction('rw', [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads], async () => {
+  await db.transaction('rw', TABLES(db), async () => {
     const previous = await db.profile.get(PROFILE_ID)
     const knownWeight = await latestWeight(db)
     // Le questionnaire ne connaît pas tout le profil (réglages, anciennes réponses) : le reste est gardé.
@@ -91,26 +92,47 @@ export async function saveProfile(db: AppDatabase, profile: Profile, today: stri
       else await db.measures.add({ date: today, weightKg: profile.weightKg })
     }
     if (startDate || !previous || !sameTraining(previous, profile)) {
-      await createProgram(db, profile, today, startDate ?? today)
+      await createProgram(db, profile, today, startDate ?? today, previous?.sessionMinutes)
     }
   })
 }
 
-/** Remplace les séances à venir par un nouveau programme ; les séances faites ou passées restent. */
-export async function createProgram(db: AppDatabase, profile: Profile, today: string, startDate: string): Promise<void> {
-  await db.transaction('rw', [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads], async () => {
-    const fromToday = await db.plannedSessions.where('date').aboveOrEqual(today).toArray()
-    await db.plannedSessions.bulkDelete(fromToday.filter((s) => s.status !== 'done').map((s) => s.id))
-    // Séance déjà faite ou en cours aujourd'hui : on n'en reprogramme pas une autre.
-    const doneToday =
-      fromToday.some((s) => s.status === 'done' && s.date === today) || (await db.sessions.where('date').equals(today).count()) > 0
-    const earliest = doneToday ? addDays(today, 1) : today
-    const start = startDate > earliest ? startDate : earliest
+const TABLES = (db: AppDatabase) => [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads, db.decisions]
 
-    const generated = generateProgram(profile, EXERCISE_BY_ID, start, isGuidedPhase(await db.sessions.filter((s) => s.endedAt !== undefined).count()))
-    // Séries dosées et exercices remplacés sur le programme d'avant : on les garde quand ils ont encore un sens.
+/** Retire les séances à venir pas encore faites et rend la date où le nouveau programme peut commencer. */
+async function clearUpcoming(db: AppDatabase, today: string, startDate: string): Promise<string> {
+  const fromToday = await db.plannedSessions.where('date').aboveOrEqual(today).toArray()
+  await db.plannedSessions.bulkDelete(fromToday.filter((s) => s.status !== 'done').map((s) => s.id))
+  // Séance déjà faite ou en cours aujourd'hui : on n'en reprogramme pas une autre.
+  const doneToday =
+    fromToday.some((s) => s.status === 'done' && s.date === today) || (await db.sessions.where('date').equals(today).count()) > 0
+  const earliest = doneToday ? addDays(today, 1) : today
+  return startDate > earliest ? startDate : earliest
+}
+
+const sessionsDone = (db: AppDatabase) => db.sessions.filter((s) => s.endedAt !== undefined).count()
+
+/**
+ * Séances types recalculées pour de nouvelles réponses, en partant de celles d'avant : chaque exercice garde sa place
+ * tant qu'il reste faisable. Le dosage par muscle est gardé tel quel, ou rejoué si la durée des séances change.
+ */
+function rebuild(profile: Profile, previous: Program | undefined, start: string, guided: boolean, minutesBefore = previous?.minutes): GeneratedProgram {
+  if (!previous) return generateProgram(profile, EXERCISE_BY_ID, start, guided)
+  const tuning = previous.tuning ?? []
+  const keepSets = minutesBefore === undefined || minutesBefore === profile.sessionMinutes
+  const generated = generateProgram(profile, EXERCISE_BY_ID, start, guided, { templates: previous.templates, keepSets })
+  if (tuning.length === 0) return generated
+  if (keepSets) return { ...generated, tuning }
+  const sets = retune(generated.templates, tuning.filter((t) => t.type === 'sets'), EXERCISE_BY_ID, profile.sessionMinutes)
+  return { ...generated, templates: sets.templates, tuning: [...tuning.filter((t) => t.type === 'swap'), ...sets.tuning] }
+}
+
+/** Remplace les séances à venir par un nouveau programme ; les séances faites ou passées restent. */
+export async function createProgram(db: AppDatabase, profile: Profile, today: string, startDate: string, minutesBefore?: number): Promise<void> {
+  await db.transaction('rw', TABLES(db), async () => {
+    const start = await clearUpcoming(db, today, startDate)
     const previous = await db.programs.orderBy('id').last()
-    const program = { ...generated, ...(previous?.tuning && retune(generated.templates, previous.tuning, EXERCISE_BY_ID, profile.sessionMinutes)) }
+    const program = { ...rebuild(profile, previous, start, isGuidedPhase(await sessionsDone(db)), minutesBefore), minutes: profile.sessionMinutes }
     const programId = await db.programs.add(program)
     await db.plannedSessions.bulkAdd(
       generateCalendar(program, profile.trainingDays).map((entry) => ({ ...entry, programId })),
@@ -119,6 +141,104 @@ export async function createProgram(db: AppDatabase, profile: Profile, today: st
   })
 }
 
+/** Le programme d'après, tel qu'il serait créé aujourd'hui ; null sans programme précédent. */
+export async function planNext(db: AppDatabase, today: string, keepDays = false, startDate = today): Promise<NextProgramPlan | null> {
+  const profile = await db.profile.get(PROFILE_ID)
+  const previous = await db.programs.orderBy('id').last()
+  if (!profile || !previous) return null
+  return planNextProgram({
+    settings: profile,
+    library: EXERCISE_BY_ID,
+    today,
+    startDate,
+    guided: isGuidedPhase(await sessionsDone(db)),
+    templates: previous.templates,
+    sessions: await db.sessions.toArray(),
+    decisions: await db.decisions.toArray(),
+    avoided: (previous.tuning ?? []).flatMap((t) => (t.type === 'swap' ? t.from : [])),
+    keepDays,
+  })
+}
+
+/**
+ * Lance le programme suivant, bâti sur l'historique (`planNextProgram`), et l'écrit au journal des décisions.
+ * Pas de séance de calibrage : la charge d'un nouvel exercice se trouve à sa première série.
+ */
+export async function createNextProgram(db: AppDatabase, today: string, keepDays = false, now = Date.now()): Promise<void> {
+  await db.transaction('rw', TABLES(db), async () => {
+    const previous = await db.programs.orderBy('id').last()
+    const profile = await db.profile.get(PROFILE_ID)
+    if (!profile || !previous) return
+    const start = await clearUpcoming(db, today, today)
+    const plan = (await planNext(db, today, keepDays, start))!
+    if (plan.days?.applied) await db.profile.update(PROFILE_ID, { trainingDays: plan.trainingDays })
+    const program = { ...plan.program, tuning: previous.tuning, minutes: profile.sessionMinutes, calibrated: true }
+    if (!program.tuning) delete program.tuning
+    const programId = await db.programs.add(program)
+    await db.plannedSessions.bulkAdd(generateCalendar(program, plan.trainingDays).map((entry) => ({ ...entry, programId })))
+    await db.decisions.add({ date: today, adviceId: 'programme', choice: 'applied', label: plan.label, at: now })
+  })
+}
+
+/**
+ * Change les jours ou la durée des séances sans repartir de la semaine 1 : le programme en cours reste,
+ * ses séances restantes sont replacées sur les nouveaux jours et ses séances types refaites pour la nouvelle durée.
+ * Un passage entre corps entier et haut/bas change toute l'organisation : là, un nouveau programme est créé.
+ */
+export async function adaptProgram(db: AppDatabase, change: Partial<Pick<Profile, 'trainingDays' | 'sessionMinutes'>>, today: string): Promise<void> {
+  await db.transaction('rw', TABLES(db), async () => {
+    const before = await db.profile.get(PROFILE_ID)
+    const program = await db.programs.orderBy('id').last()
+    if (!before) return
+    const profile = { ...before, ...change }
+    const all = program ? (await db.plannedSessions.toArray()).filter((s) => s.programId === program.id) : []
+    const pending = all.filter((s) => s.status === 'planned').sort(byDate)
+    if (!program || pending.length === 0 || restartsProgram(before, profile)) {
+      await db.profile.put(profile)
+      // Programme terminé : la suite sur mesure lira ces réponses. Sinon, tout se réorganise.
+      if (program && pending.length > 0) await createProgram(db, profile, today, today, before.sessionMinutes)
+      return
+    }
+    await db.profile.put(profile)
+
+    if (profile.sessionMinutes !== before.sessionMinutes) {
+      const { templates, tuning } = rebuild(profile, program, program.startDate, program.guided, before.sessionMinutes)
+      await db.programs.update(program.id, { templates, minutes: profile.sessionMinutes, ...(tuning && { tuning }) })
+    }
+    if (profile.trainingDays.join() === before.trainingDays.join()) return
+
+    // Séances restantes : la semaine en cours est complétée au nouveau rythme, les suivantes le prennent en entier.
+    const perWeek = profile.trainingDays.length
+    const normal = pending.filter((s) => !s.calibration)
+    const [{ week }] = pending
+    const doneThisWeek = all.filter((s) => s.status === 'done' && s.week === week && !s.calibration).length
+    const weeks = [
+      ...Array<number>(Math.max(1, perWeek - doneThisWeek)).fill(week),
+      ...Array.from({ length: (program.weeks - week) * perWeek }, (_, i) => week + 1 + Math.floor(i / perWeek)),
+    ]
+    const keys = program.templates.map((t) => t.key)
+    const first = Math.max(0, keys.indexOf(normal[0]?.templateKey ?? keys[all.filter((s) => !s.calibration).length % keys.length]))
+    const calibrations = pending.filter((s) => s.calibration)
+    const busyToday = (await db.sessions.where('date').equals(today).count()) > 0
+    const earliest = busyToday ? addDays(today, 1) : today
+    const from = pending[0].date > earliest ? pending[0].date : earliest
+    const dates = shiftDates(Array<string>(calibrations.length + weeks.length).fill(from), profile.trainingDays, from)
+
+    for (const [i, session] of calibrations.entries()) await db.plannedSessions.update(session.id, { date: dates[i], week })
+    for (const [i, programWeek] of weeks.entries()) {
+      const entry = { date: dates[calibrations.length + i], week: programWeek, templateKey: keys[(first + i) % keys.length] }
+      // Les lignes existantes sont réutilisées : une séance en cours garde sa séance prévue.
+      if (normal[i]) await db.plannedSessions.update(normal[i].id, entry)
+      else await db.plannedSessions.add({ ...entry, programId: program.id, status: 'planned' })
+    }
+    await db.plannedSessions.bulkDelete(normal.slice(weeks.length).map((s) => s.id))
+  })
+}
+
+/** Vrai si ces nouvelles réponses changent l'organisation des séances (corps entier ou haut/bas). */
+export const restartsProgram = (before: Pick<Profile, 'trainingDays'>, after: Pick<Profile, 'trainingDays'>) =>
+  isFullBody(before.trainingDays) !== isFullBody(after.trainingDays)
+
 const byDate = (a: PlannedSession, b: PlannedSession) => a.date.localeCompare(b.date) || a.id - b.id
 
 /**
@@ -126,7 +246,7 @@ const byDate = (a: PlannedSession, b: PlannedSession) => a.date.localeCompare(b.
  * aucune n'est perdue. Une seule fois par programme, y compris pour un programme déjà en place.
  */
 export async function addCalibration(db: AppDatabase, today: string): Promise<void> {
-  await db.transaction('rw', [db.profile, db.measures, db.programs, db.plannedSessions, db.sessions, db.loads], async () => {
+  await db.transaction('rw', TABLES(db), async () => {
     const plan = await loadPlan(db, today)
     if (!plan || plan.program.calibrated) return
     const { program, profile } = plan

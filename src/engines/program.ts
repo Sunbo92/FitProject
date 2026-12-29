@@ -250,20 +250,57 @@ export function estimateMinutes(exercises: ProgramExercise[], cardioMinutes: num
 export const isAvailable = (exercise: Exercise, { equipment }: Pick<TrainingSettings, 'equipment'>) =>
   !exercise.spotter && (exercise.equipment === 'poids-du-corps' || equipment.includes(exercise.equipment))
 
+/** Ce que le programme d'avant a appris, pour bâtir le suivant sans repartir de zéro (`engines/nextProgram`). */
+export interface ProgramMemory {
+  /** Séances types d'avant : un exercice garde sa place tant qu'il reste faisable. */
+  templates: SessionTemplate[]
+  /** Le nombre de séries d'avant est gardé (dosage par muscle) ; à éviter si la durée des séances change. */
+  keepSets?: boolean
+  /** À changer cette fois (stagnation, exercice évité) : repris seulement faute d'équivalent. */
+  change?: ReadonlySet<string>
+  /** Jamais proposés : exercices que la personne a remplacés ou évités. */
+  avoid?: ReadonlySet<string>
+  /** Durée estimée à ne pas dépasser, quand les séances réelles débordent de la durée prévue. */
+  limitMinutes?: number
+}
+
 function buildTemplate(
   blueprint: Blueprint,
   settings: TrainingSettings,
   guided: boolean,
   library: Map<string, Exercise>,
+  memory?: ProgramMemory,
 ): SessionTemplate {
   const dosage = DOSAGE[settings.goal]
   const used = new Set<string>()
+  const limit = memory?.limitMinutes ?? settings.sessionMinutes
+  const same = memory?.templates.find(({ key }) => key === blueprint.key)
+  /** L'exercice qui tenait ce rôle : dans la même séance type, sinon dans une autre. */
+  const before = (slotId: SlotId) =>
+    [...(same ? [same] : []), ...(memory?.templates ?? [])].flatMap((t) => t.exercises).find((e) => e.slot === slotId && !used.has(e.exerciseId))
+
+  /** Candidats d'un rôle, dans l'ordre : l'exercice d'avant s'il progresse, sinon ses équivalents les plus proches. */
+  function candidates(slotId: SlotId, previous?: ProgramExercise): string[] {
+    const slot: Slot = SLOTS[slotId]
+    const base = [...(guided ? [] : (slot.free ?? [])), ...slot.candidates]
+    const change = memory?.change
+    let ids = base
+    if (previous && library.has(previous.exerciseId)) {
+      const old = library.get(previous.exerciseId)!
+      // Même groupe musculaire d'abord, pour ne pas déséquilibrer la séance.
+      ids = change?.has(old.id)
+        ? [...base.filter((id) => library.get(id)!.group === old.group), ...old.substitutes.filter((id) => library.has(id)), ...base, old.id]
+        : [old.id, ...base]
+    }
+    const allowed = [...new Set(ids)].filter((id) => !memory?.avoid?.has(id))
+    return [...allowed.filter((id) => !change?.has(id)), ...allowed.filter((id) => change?.has(id))]
+  }
   const blockedBy = (exercise: Exercise) => exercise.contraindications.filter((c) => settings.constraints.includes(c))
   const available = (exercise: Exercise) => isAvailable(exercise, settings)
 
   function pick(slotId: SlotId): ProgramExercise | null {
-    const slot: Slot = SLOTS[slotId]
-    const ids = new Set([...(guided ? [] : (slot.free ?? [])), ...slot.candidates])
+    const previous = memory && before(slotId)
+    const ids = candidates(slotId, previous)
     let ruledOut: ProgramExercise['replaces']
     for (const id of ids) {
       const exercise = library.get(id)!
@@ -277,7 +314,7 @@ function buildTemplate(
       return {
         exerciseId: id,
         slot: slotId,
-        sets: settings.sessionMinutes === 30 ? 2 : 3,
+        sets: previous && memory.keepSets ? previous.sets : settings.sessionMinutes === 30 ? 2 : 3,
         range: exercise.measure === 'time' ? HOLD_RANGE : exercise.compound ? dosage.compound : dosage.isolation,
         restSeconds: exercise.compound ? 120 : 90,
         ...(ruledOut && { replaces: ruledOut }),
@@ -294,7 +331,7 @@ function buildTemplate(
     if (exercises.length === MAX_EXERCISES) break
     const next = pick(slotId)
     if (!next) continue
-    const fits = estimateMinutes([...exercises, next], minCardio) <= settings.sessionMinutes
+    const fits = estimateMinutes([...exercises, next], minCardio) <= limit
     if (!fits && exercises.length >= MIN_EXERCISES) break
     exercises.push(next)
   }
@@ -303,7 +340,7 @@ function buildTemplate(
     CORE_SLOTS.includes(exercise.slot) ? 2 : library.get(exercise.exerciseId)!.compound ? 0 : 1
   const ordered = exercises.toSorted((a, b) => rank(a) - rank(b))
 
-  const spare = settings.sessionMinutes - estimateMinutes(ordered, 0)
+  const spare = limit - estimateMinutes(ordered, 0)
   const cardioMinutes = hasCardio ? Math.min(MAX_CARDIO_MINUTES, Math.floor(spare / 5) * 5) : 0
   // Marche inclinée et vélo n'ont aucune contre-indication dans la bibliothèque.
   const cardioId = blueprint.key.endsWith('a') ? 'marche-inclinee' : 'velo'
@@ -348,19 +385,26 @@ export function fitSession(template: SessionTemplate, minutes: number, library: 
   }
 }
 
-/** Programme de 8 semaines : corps entier A/B jusqu'à 3 séances, haut/bas à partir de 4. */
+/** Corps entier jusqu'à 3 séances par semaine, haut/bas à partir de 4. */
+export const isFullBody = (trainingDays: number[]) => trainingDays.length < 4
+
+/**
+ * Programme de 8 semaines : corps entier A/B jusqu'à 3 séances, haut/bas à partir de 4.
+ * Avec `memory`, il part du programme d'avant au lieu de repartir de zéro.
+ */
 export function generateProgram(
   settings: TrainingSettings,
   library: Map<string, Exercise>,
   startDate: string,
   guided = true,
+  memory?: ProgramMemory,
 ): Program {
-  const blueprints = settings.trainingDays.length >= 4 ? UPPER_LOWER : FULL_BODY
+  const blueprints = isFullBody(settings.trainingDays) ? FULL_BODY : UPPER_LOWER
   return {
     startDate,
     weeks: PROGRAM_WEEKS,
     guided,
-    templates: blueprints.map((blueprint) => buildTemplate(blueprint, settings, guided, library)),
+    templates: blueprints.map((blueprint) => buildTemplate(blueprint, settings, guided, library, memory)),
   }
 }
 

@@ -36,7 +36,7 @@ describe('bilan de fin de bloc', () => {
     const lines = (programOver: boolean, tunings: string[] = []) =>
       nextBlockSettings({ report: report(3), programOver, weeklyGoal: 2, freeWeights: true, tunings, sessions, library: EXERCISE_BY_ID }).join(' ')
     expect(lines(false)).toMatch(/Même programme.*Pas encore assez de recul.*2 séances pour 8 prévues : la priorité du prochain bloc, c’est de venir/)
-    expect(lines(true)).toMatch(/Crée la suite.*poids libres/)
+    expect(lines(true)).toMatch(/suite sur mesure.*poids libres/)
     expect(lines(false, ['Dos en retard.'])).toMatch(/Même programme.*Dos en retard\. 2 séances/)
   })
 

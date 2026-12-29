@@ -17,6 +17,8 @@ export interface Program extends GeneratedProgram {
   id: number
   /** Les séances de calibrage ont été ajoutées, ou jugées inutiles : on n'y revient pas. */
   calibrated?: boolean
+  /** Durée de séance pour laquelle les séances types ont été faites ; absente sur un programme plus ancien. */
+  minutes?: number
 }
 export interface PlannedSession {
   id: number

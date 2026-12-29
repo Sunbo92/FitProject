@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Profile } from '../engines/profile'
 import { AppDatabase } from './db'
-import { addCalibration, createProgram, loadPlan, postponeSession, removeSpotterExercises, restoreDates, saveProfile, skipCalibration } from './program'
+import { addCalibration, createNextProgram, createProgram, loadPlan, planNext, postponeSession, removeSpotterExercises, restoreDates, saveProfile, skipCalibration } from './program'
 import { saveMeasure } from './tracking'
 import { finishSession, startSession } from './workout'
 
@@ -204,5 +204,73 @@ describe('séances de calibrage du programme', () => {
     await db.loads.bulkPut(calibration!.exerciseIds.map((id) => ({ id, weightKg: 20, date: MONDAY, at: 1 })))
     await createProgram(db, profile, MONDAY, MONDAY)
     expect((await next(MONDAY)).some((s) => s.calibration)).toBe(false)
+  })
+})
+
+describe('programme suivant sur mesure', () => {
+  let db: AppDatabase
+  beforeEach(() => {
+    db = new AppDatabase('test-suite')
+  })
+  afterEach(() => db.delete())
+
+  /** Fait toutes les séances prévues : la presse à cuisses reste à 80 kg, le reste monte. */
+  async function trainAll() {
+    await saveWithoutCalibration(db, profile, MONDAY)
+    const plan = (await loadPlan(db, MONDAY))!
+    for (const [i, planned] of plan.upcoming.entries()) {
+      const template = plan.program.templates.find((t) => t.key === planned.templateKey)!
+      const startedAt = Date.parse(planned.date)
+      await db.sessions.add({
+        date: planned.date, name: template.name, templateKey: template.key, express: false, startedAt, endedAt: startedAt + 50 * 60_000,
+        plannedSessionId: planned.id,
+        exercises: template.exercises.map(({ exerciseId, slot, sets, range, restSeconds }) => ({
+          exerciseId, slot, sets, range, restSeconds,
+          done: Array.from({ length: sets }, (_, n) => ({
+            ...(exerciseId === 'presse-cuisses' ? { weightKg: 80, reps: 10 } : exerciseId === 'traction-assistee' ? { weightKg: 60 - i, reps: 8 } : exerciseId === 'planche' ? { reps: 20 + i } : exerciseId === 'dead-bug' ? { reps: 5 + Math.floor(i / 2) } : { weightKg: 30 + i, reps: 10 }),
+            at: startedAt + n * 160_000,
+          })),
+        })),
+      })
+      await db.plannedSessions.update(planned.id, { status: 'done' })
+    }
+    return plan
+  }
+
+  it('part de l’historique, sans calibrage, et s’écrit au journal', async () => {
+    const before = await trainAll()
+    const today = '2001-02-26'
+    expect((await loadPlan(db, today))!.upcoming).toEqual([])
+    const preview = (await planNext(db, today))!
+    expect(preview.changed).toHaveLength(1)
+    expect(preview.changed[0]).toContain('« Presse à cuisses » : 0 % de force sur tes 8 dernières séances, ça ne bouge plus.')
+
+    await createNextProgram(db, today, false, 5)
+    const plan = (await loadPlan(db, today))!
+    expect(plan.program.id).not.toBe(before.program.id)
+    expect(plan.program).toMatchObject({ startDate: today, calibrated: true, minutes: 60 })
+    expect(plan.upcoming).toHaveLength(16)
+    expect(plan.upcoming[0]).toMatchObject({ date: today, week: 1 })
+    expect(plan.upcoming.some((s) => s.calibration)).toBe(false)
+    const ids = (templates: typeof plan.program.templates) => templates.flatMap((t) => t.exercises.map((e) => e.exerciseId))
+    expect(ids(plan.program.templates)).not.toContain('presse-cuisses')
+    expect(ids(plan.program.templates).filter((id) => !ids(before.program.templates).includes(id))).toHaveLength(1)
+    expect(await db.decisions.toArray()).toMatchObject([{ adviceId: 'programme', choice: 'applied', date: today, at: 5, label: preview.label }])
+    expect(preview.label).toMatch(/^Programme suivant : 11 exercices gardés, 1 changé \(Presse à cuisses → /)
+  })
+
+  it('adopte les jours réels, ou garde ceux du questionnaire', async () => {
+    await trainAll()
+    // Les 6 dernières séances ont eu lieu le mardi et le vendredi.
+    const last = (await db.sessions.orderBy('date').toArray()).slice(-6)
+    for (const s of last) await db.sessions.update(s.id, { date: new Date(Date.parse(s.date) + 86_400_000).toISOString().slice(0, 10) })
+    const today = '2001-02-26'
+    expect((await planNext(db, today))!.days).toMatchObject({ days: [1, 4], applied: true })
+    await createNextProgram(db, today, true)
+    expect((await db.profile.get(1))!.trainingDays).toEqual([0, 3])
+    await createNextProgram(db, today)
+    const plan = (await loadPlan(db, today))!
+    expect(plan.profile.trainingDays).toEqual([1, 4])
+    expect(plan.upcoming[0].date).toBe('2001-02-27')
   })
 })
